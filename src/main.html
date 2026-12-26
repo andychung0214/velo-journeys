@@ -1,5 +1,5 @@
 <main
-  [class.island]="island"
+  [attr.data-route]="route.id"
   [style.--accent]="colors[p.color]"
   [class.garage]="page === 'garage'"
   [class.game]="inGame"
@@ -39,7 +39,8 @@
       </header>
       <section class="cover">
         <div class="country">
-          <i></i>JAPAN <b></b>
+          <div class="nation"><i aria-hidden="true"></i>{{ route.country }}</div>
+          <b></b>
           <div class="locations" role="group" aria-label="選擇騎乘地區">
             @for (destination of destinations; track destination.id) {
               <button
@@ -314,13 +315,16 @@
                   <div
                     class="art"
                     [class.pavilion]="s.art === null"
-                    [class.seascape]="island"
-                    [style.background-image]="island ? 'url(okinawa-' + i + '.webp)' : null"
-                    [style.background-position-x.%]="island ? 50 : s.art"
+                    [class.single-shot]="route.id !== 'kyoto'"
+                    [style.background-image]="
+                      route.id === 'kyoto' ? null : 'url(' + route.id + '-' + i + '.webp)'
+                    "
+                    [style.background-position-x.%]="route.id === 'kyoto' ? s.art : 50"
                   >
                     <span>{{ visited(i) ? '已到訪' : '0' + (i + 1) }}</span>
                   </div>
                   <h3>{{ s.name }}</h3>
+                  <small class="kilometre">{{ (s.at / 1000).toFixed(2) }} km</small>
                   <p>{{ s.caption }}</p>
                 </article>
               }
@@ -459,7 +463,7 @@
               {{ route.name }}最佳成績 <b>{{ medal(best) }} {{ best ? clock(best) : '—' }}</b>
             </div>
             <div class="setting">
-              {{ route.name }}完騎次數 <b>{{ island ? p.okinawaRides : p.rides - p.okinawaRides }}</b>
+              {{ route.name }}完騎次數 <b>{{ p[route.count] }}</b>
             </div>
             <div class="setting">
               累積里程 <b>{{ (p.meters / 1000).toFixed(2) }} km</b>

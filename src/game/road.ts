@@ -27,4 +27,9 @@ function pathFor({ heading: turn, elevation, grade }: (typeof routes)[RouteId]) 
 
   return { point, place };
 }
-export const paths = { kyoto: pathFor(routes.kyoto), okinawa: pathFor(routes.okinawa) };
+export const paths = {
+  kyoto: pathFor(routes.kyoto),
+  okinawa: pathFor(routes.okinawa),
+  london: pathFor(routes.london),
+  iceland: pathFor(routes.iceland),
+};

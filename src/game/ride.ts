@@ -38,7 +38,7 @@ export const sights = [
     caption: '保留最後一段體力，在朱紅鳥居下全力衝線。',
   },
 ];
-export type RouteId = 'kyoto' | 'okinawa';
+export type RouteId = keyof typeof routes;
 export const bridgeStart = 1780,
   bridgeEnd = 2260;
 export const islandSights: typeof sights = [
@@ -77,6 +77,84 @@ export const islandSights: typeof sights = [
     stamp: 8,
     art: 3,
     caption: '駛上跨海長橋，穿過淺灘與深藍海面，全力衝向終點。',
+  },
+];
+export const towerBridgeStart = 2000,
+  towerBridgeEnd = towerBridgeStart + 200;
+const londonSights: typeof sights = [
+  {
+    name: '大笨鐘',
+    section: '西敏',
+    start: 0,
+    at: 166,
+    stamp: 1,
+    art: 0,
+    caption: '沿著西敏宮騎過金色鐘面，留意紅色雙層巴士。',
+  },
+  {
+    name: '倫敦眼',
+    section: '泰晤士河',
+    start: 420,
+    at: 744,
+    stamp: 2,
+    art: 1,
+    caption: '沿河堤轉彎，從欄杆上方望向對岸的白色摩天輪。',
+  },
+  {
+    name: '聖保羅大教堂',
+    section: '倫敦城',
+    start: 1000,
+    at: 1370,
+    stamp: 4,
+    art: 2,
+    caption: '站起來抽車爬坡，教堂雙塔與圓頂就在前方。',
+  },
+  {
+    name: '倫敦塔橋',
+    section: '塔橋',
+    start: 1790,
+    at: 2150,
+    stamp: 8,
+    art: 3,
+    caption: '穿越兩座石塔與藍色懸索，在泰晤士河上準備最後衝刺。',
+  },
+];
+const icelandSights: typeof sights = [
+  {
+    name: '哈爾格林姆教堂',
+    section: '雷克雅維克',
+    start: 0,
+    at: 158,
+    stamp: 1,
+    art: 0,
+    caption: '穿過彩色小屋，望向如管風琴般層層升高的教堂。',
+  },
+  {
+    name: '斯科加瀑布',
+    section: '斯科加',
+    start: 415,
+    at: 775,
+    stamp: 2,
+    art: 1,
+    caption: '越過高地後順坡滑行，感受峭壁下的白色水霧。',
+  },
+  {
+    name: '雷尼斯黑沙灘',
+    section: '南岸',
+    start: 1100,
+    at: 1395,
+    stamp: 4,
+    art: 2,
+    caption: '從玄武岩壁旁騎過，遠望黑沙與浪花間的海蝕柱。',
+  },
+  {
+    name: '教堂山',
+    section: '斯奈山半島',
+    start: 1720,
+    at: 2120,
+    stamp: 8,
+    art: 3,
+    caption: '沿著峽灣追逐山影，在錐形山峰前迎接最後一段彎道。',
   },
 ];
 export const slots = [
@@ -154,6 +232,13 @@ export const newProfile = (route: RouteId = 'okinawa') => ({
   okinawaBest: 0,
   okinawaStamps: 0,
   okinawaRides: 0,
+  kyotoRides: 0,
+  londonBest: 0,
+  londonStamps: 0,
+  londonRides: 0,
+  icelandBest: 0,
+  icelandStamps: 0,
+  icelandRides: 0,
   coins: 0,
   kit: newKit(),
   owned: newKit(),
@@ -178,25 +263,23 @@ export function restore(): Profile {
     const saved = JSON.parse(
       localStorage.getItem(profileKey) ?? localStorage.getItem('velo-kyoto-v1') ?? 'null',
     );
-    if (saved?.route === 'kyoto') p.route = 'kyoto';
+    if (typeof saved?.route === 'string' && Object.hasOwn(routes, saved.route)) p.route = saved.route;
     if (!saved) return p;
     for (const k of [
       'rides',
-      'okinawaBest',
-      'okinawaStamps',
-      'okinawaRides',
+      ...Object.values(routes).flatMap((route) => [route.best, route.stamps, route.count]),
       'meters',
-      'best',
       'maxSpeed',
       'earned',
       'coins',
-      'stamps',
       'camera',
       'color',
       'quality',
     ] as const) {
       if (Number.isFinite(saved[k]) && saved[k] >= 0) p[k] = saved[k];
     }
+    // 舊版僅記錄總完騎次數和沖繩次數。
+    if (saved.kyotoRides === undefined) p.kyotoRides = Math.max(0, p.rides - p.okinawaRides);
     p.camera = Math.floor(p.camera % 3);
     p.color = Math.floor(p.color % 4);
     p.quality = Math.floor(p.quality % 3);
@@ -345,19 +428,93 @@ const islandTurns = [
   [2130, -0.08],
   [2500, 0.07],
 ];
-const islandElevation = (s: number) => interpolate(islandAltitudes, s);
-const islandGrade = (s: number) => islandElevation(s + 0.5) - islandElevation(s - 0.5);
-const islandClimb = Math.round(
-  Array.from({ length: distance }, (_, i) => Math.max(0, islandElevation(i + 1) - islandElevation(i))).reduce(
-    (sum, h) => sum + h,
-    0,
-  ),
+function terrain(heights: number[][], turns: number[][]) {
+  const elevation = (s: number) => interpolate(heights, s);
+  const grade = (s: number) => elevation(s + 0.5) - elevation(s - 0.5);
+  const heading = (s: number) => interpolate(turns, s);
+  let gain = 0;
+  for (let i = 0; i < distance; i++) gain += Math.max(0, elevation(i + 1) - elevation(i));
+  return { heading, elevation, grade, climb: Math.round(gain), datum: 0 };
+}
+const londonTerrain = terrain(
+  [
+    [0, 7],
+    [200, 11],
+    [430, 5],
+    [775, 8],
+    [1000, 6],
+    [1210, 16],
+    [1395, 16],
+    [1660, 6],
+    [1810, 10],
+    [1970, 8],
+    [2230, 8],
+    [2400, 12],
+    [2700, 9],
+  ],
+  [
+    [-80, 0.01],
+    [96, 0.18],
+    [245, -0.24],
+    [420, 0.02],
+    [544, 0.33],
+    [815, -0.29],
+    [975, 0.09],
+    [1080, -0.18],
+    [1240, 0.28],
+    [1450, -0.32],
+    [1615, 0.25],
+    [1780, -0.24],
+    [1930, 0],
+    [2230, 0],
+    [2430, 0.16],
+    [2700, -0.03],
+  ],
+);
+const icelandTerrain = terrain(
+  [
+    [0, 14],
+    [190, 26],
+    [360, 16],
+    [592, 32],
+    [813, 13],
+    [958, 22],
+    [1190, 5],
+    [1470, 4],
+    [1650, 14],
+    [1880, 5],
+    [2140, 8],
+    [2280, 4],
+    [2430, 12],
+    [2700, 7],
+  ],
+  [
+    [-70, 0],
+    [70, 0.27],
+    [213, -0.31],
+    [377, 0.26],
+    [480, -0.15],
+    [635, 0.35],
+    [848, -0.28],
+    [1060, 0.26],
+    [1205, -0.07],
+    [1290, -0.27],
+    [1465, 0.34],
+    [1620, -0.26],
+    [1815, 0.41],
+    [2085, -0.23],
+    [2210, -0.32],
+    [2380, 0.13],
+    [2700, -0.18],
+  ],
 );
 export const routes = {
   kyoto: {
     id: 'kyoto',
     name: '京都',
     title: 'KYOTO',
+    country: 'JAPAN',
+    count: 'kyotoRides',
     sights,
     climb,
     heading: roadHeading,
@@ -371,14 +528,34 @@ export const routes = {
     id: 'okinawa',
     name: '沖繩',
     title: 'OKINAWA',
+    country: 'JAPAN',
+    count: 'okinawaRides',
     sights: islandSights,
-    climb: islandClimb,
-    heading: (s: number) => interpolate(islandTurns, s),
-    elevation: islandElevation,
-    grade: islandGrade,
-    datum: 0,
+    ...terrain(islandAltitudes, islandTurns),
     stamps: 'okinawaStamps',
     best: 'okinawaBest',
+  },
+  london: {
+    id: 'london',
+    name: '倫敦',
+    country: 'UK',
+    title: 'LONDON',
+    sights: londonSights,
+    ...londonTerrain,
+    stamps: 'londonStamps',
+    best: 'londonBest',
+    count: 'londonRides',
+  },
+  iceland: {
+    id: 'iceland',
+    name: '冰島',
+    country: 'ICELAND',
+    title: 'ICELAND',
+    sights: icelandSights,
+    ...icelandTerrain,
+    stamps: 'icelandStamps',
+    best: 'icelandBest',
+    count: 'icelandRides',
   },
 } as const;
 
@@ -393,9 +570,13 @@ export interface Marker {
   type: 'coin' | 'cone';
   taken: boolean;
 }
-export function markers() {
+export function markers(route: RouteId = 'kyoto') {
   const items: Marker[] = [];
   const lanes = [0, -1.9, 1.9, 0, 1.9, -1.9, -1.9, 0, 1.9, 0, -1.9, 1.9, 1.9, -1.9, 0, 0, -1.9, 1.9];
+  if (route === 'london')
+    lanes.splice(1, 17, 1.9, 0, -1.9, 0, 1.9, 1.9, 0, -1.9, -1.9, 1.9, 0, 1.9, 0, -1.9, -1.9, 0, 1.9);
+  if (route === 'iceland')
+    lanes.splice(1, 17, -1.9, -1.9, 1.9, 0, 0, 1.9, -1.9, 0, 1.9, 0, -1.9, 0, 1.9, 1.9, -1.9, 0, -1.9);
   for (let i = 0; i < 46; i++) {
     const s = 18 + i * 52;
     const x = lanes[i % lanes.length];
@@ -503,7 +684,7 @@ export class Ride {
     if (Math.abs(this.lean) > 0.39) return '壓車過彎';
     return '';
   }
-  items = markers();
+  items: Marker[];
   rivals = Array.from({ length: 10 }, (_, i) => ({
     s: 34 + i * 131,
     x: i % 2 ? -1.65 : 1.65,
@@ -524,7 +705,16 @@ export class Ride {
     return this.gates > 0 && this.s - this.route.sights[this.gates - 1].at < 27;
   }
   get zone() {
-    return this.route.id === 'okinawa' ? (this.s < 450 ? 0 : 1) : zoneAt(this.s);
+    switch (this.route.id) {
+      case 'okinawa':
+        return this.s < 450 ? 0 : 1;
+      case 'london':
+        return (this.s >= 420 && this.s < 1000) || (this.s >= 1950 && this.s < 2250) ? 1 : 0;
+      case 'iceland':
+        return (this.s >= 660 && this.s <= 825) || this.s >= 1100 ? 1 : 0;
+      default:
+        return zoneAt(this.s);
+    }
   }
   get slope() {
     return this.route.grade(this.s);
@@ -540,6 +730,7 @@ export class Ride {
     private event: (type: EventName) => void,
   ) {
     this.route = routes[p.route];
+    this.items = markers(p.route);
   }
   notify(text: string, t = 1.65) {
     this.notice = text;
@@ -716,7 +907,7 @@ export class Ride {
     if (this.s >= distance) {
       this.finished = true;
       this.p.rides++;
-      if (this.route.id === 'okinawa') this.p.okinawaRides++;
+      this.p[this.route.count]++;
       const best = this.route.best;
       this.record = !this.p[best] || this.elapsed < this.p[best];
       if (this.record) this.p[best] = this.elapsed;

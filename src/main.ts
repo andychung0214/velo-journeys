@@ -44,9 +44,6 @@ export class App {
   get route() {
     return this.inGame ? this.ride.route : routes[this.p.route];
   }
-  get island() {
-    return this.route.id === 'okinawa';
-  }
   get sights() {
     return this.route.sights;
   }

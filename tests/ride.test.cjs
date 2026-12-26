@@ -2,14 +2,48 @@ const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const ts = require('typescript');
 
-// 單獨載入騎乘模型，讓每個案例都能控制瀏覽器的儲存空間。
-const filename = require.resolve('../src/game/ride.ts');
-const compiled = ts.transpileModule(readFileSync(filename, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-});
+// 道路座標與騎乘模型共用同一份路線，讓每個案例能控制瀏覽器的儲存空間。
 const storage = { getItem: jest.fn(), setItem: jest.fn() };
-const model = {};
-runInNewContext(compiled.outputText, { exports: model, localStorage: storage }, { filename });
+function loadModule(path, dependencies = {}) {
+  const filename = require.resolve(path);
+  const compiled = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  runInNewContext(
+    compiled.outputText,
+    {
+      exports,
+      localStorage: storage,
+      require: (id) => dependencies[id],
+    },
+    { filename },
+  );
+  return exports;
+}
+const model = loadModule('../src/game/ride.ts');
+// 僅模擬道路取樣用的向量運算，曲線、坡度與橫向偏移皆取自遊戲的 road.ts。
+class Vector3 {
+  constructor(x = 0, y = 0, z = 0) {
+    Object.assign(this, { x, y, z });
+  }
+  copy(v) {
+    return Object.assign(this, v);
+  }
+  add(v) {
+    this.x += v.x;
+    this.y += v.y;
+    this.z += v.z;
+    return this;
+  }
+  lerpVectors(a, b, t) {
+    this.x = a.x + (b.x - a.x) * t;
+    this.y = a.y + (b.y - a.y) * t;
+    this.z = a.z + (b.z - a.z) * t;
+    return this;
+  }
+}
+const { paths } = loadModule('../src/game/road.ts', { './ride': model, three: { Vector3 } });
 const { Ride, slots, equip, newProfile, restore, save, clock, sights, distance, routes, profileKey } = model;
 const neutral = { pedal: false, sprint: false, brake: false, steer: 0 };
 const sprint = { ...neutral, sprint: true };
@@ -36,6 +70,7 @@ const journeys = [
     descent: 600,
     best: 'best',
     stamps: 'stamps',
+    count: 'kyotoRides',
     landmarks: ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'],
   },
   {
@@ -56,7 +91,50 @@ const journeys = [
     descent: 342,
     best: 'okinawaBest',
     stamps: 'okinawaStamps',
+    count: 'okinawaRides',
     landmarks: ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'],
+  },
+  {
+    id: 'london',
+    name: '倫敦',
+    climb: 25,
+    heights: [
+      [0, 7],
+      [430, 5],
+      [1210, 16],
+      [1395, 16],
+      [1660, 6],
+      [2000, 8],
+      [2200, 8],
+      [2400, 12],
+    ],
+    ascent: 1105,
+    descent: 1520,
+    best: 'londonBest',
+    stamps: 'londonStamps',
+    count: 'londonRides',
+    landmarks: ['大笨鐘', '倫敦眼', '聖保羅大教堂', '倫敦塔橋'],
+  },
+  {
+    id: 'iceland',
+    name: '冰島',
+    climb: 57,
+    heights: [
+      [0, 14],
+      [190, 26],
+      [592, 32],
+      [813, 13],
+      [1190, 5],
+      [1470, 4],
+      [1650, 14],
+      [2400, 11.168],
+    ],
+    ascent: 460,
+    descent: 690,
+    best: 'icelandBest',
+    stamps: 'icelandStamps',
+    count: 'icelandRides',
+    landmarks: ['哈爾格林姆教堂', '斯科加瀑布', '雷尼斯黑沙灘', '教堂山'],
   },
 ];
 
@@ -66,6 +144,7 @@ describe.each(journeys)('$name 的海拔、坡度與抽車功率', ({ id, height
     for (const [meters, altitude] of heights) {
       r.s = meters;
       expect(r.altitude).toBeCloseTo(altitude, 3);
+      expect(paths[id].point(meters).y + r.route.datum).toBeCloseTo(r.altitude, 5);
     }
     r.s = 0;
     let last = r.altitude;
@@ -127,6 +206,47 @@ describe.each(journeys)('$name 的海拔、坡度與抽車功率', ({ id, height
     downhill.advance(dt, { ...neutral, tuck: true });
     expect(uphill.power).toBe(0);
     expect(downhill.power).toBe(0);
+  });
+});
+
+describe('倫敦塔橋路面', () => {
+  const { towerBridgeStart: start, towerBridgeEnd: end } = model;
+  const { point } = paths.london;
+
+  test('塔橋地標位於兩百公尺橋面內，車道中央及兩側皆為筆直平路', () => {
+    expect(end - start).toBe(200);
+    const bridge = routes.london.sights.find((s) => s.name === '倫敦塔橋');
+    expect(bridge.at).toBeGreaterThan(start);
+    expect(bridge.at).toBeLessThan(end);
+    const r = emptyRoad(undefined, 'london');
+    const origin = point(start);
+    for (let s = start; s <= end; s += 2) {
+      r.s = s;
+      expect(r.section).toBe('塔橋');
+      expect(r.altitude).toBe(8);
+      expect(r.slope).toBe(0);
+      expect(r.route.heading(s)).toBe(0);
+      for (const lane of [-3.35, 0, 3.35]) {
+        const p = point(s, lane);
+        expect(p.y).toBe(8);
+        expect(p.x - origin.x).toBeCloseTo(lane, 7);
+        expect(origin.z - p.z).toBeCloseTo(s - start, 7);
+      }
+    }
+  });
+
+  test('橋頭與引道交界的標高及方向連續，路面座標不會跳動', () => {
+    const { elevation, heading, grade } = routes.london;
+    for (const join of [1930, 1970, start, end, 2230]) {
+      const a = join - 0.001;
+      const b = join + 0.001;
+      expect(elevation(a)).toBeCloseTo(elevation(b), 3);
+      expect(heading(a)).toBeCloseTo(heading(b), 5);
+      expect(grade(a)).toBeCloseTo(grade(b), 4);
+      const from = point(a);
+      const to = point(b);
+      expect(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)).toBeCloseTo(b - a, 6);
+    }
   });
 });
 
@@ -536,9 +656,12 @@ describe('代幣、裝備與進度', () => {
       stamps: 7,
       best: 218,
       rides: 2,
+      kyotoRides: 2,
       okinawaStamps: 0,
       okinawaBest: 0,
       okinawaRides: 0,
+      londonRides: 0,
+      icelandRides: 0,
       kit: { bikeColor: 0, jerseyColor: 0, bike: 1, jersey: 1 },
       owned: { bike: 1, jersey: 2 },
     });
@@ -550,6 +673,56 @@ describe('代幣、裝備與進度', () => {
     storage.getItem.mockClear();
     expect(restore()).toEqual(p);
     expect(storage.getItem.mock.calls).toEqual([[profileKey]]);
+  });
+
+  test('兩地版存檔從總完騎次數扣除沖繩，保留京都紀錄並初始化倫敦與冰島', () => {
+    const prior = {
+      route: 'kyoto',
+      rides: 11,
+      best: 204,
+      stamps: 13,
+      okinawaRides: 4,
+      okinawaStamps: 3,
+      okinawaBest: 231,
+      coins: 17,
+      owned: { wheels: 4 },
+      kit: { wheels: 3 },
+    };
+    storage.getItem.mockReturnValueOnce(JSON.stringify(prior));
+    const profile = restore();
+    expect(profile).toMatchObject({
+      ...prior,
+      kyotoRides: 7,
+      londonRides: 0,
+      londonBest: 0,
+      londonStamps: 0,
+      icelandRides: 0,
+      icelandBest: 0,
+      icelandStamps: 0,
+    });
+    storage.getItem.mockReturnValueOnce(JSON.stringify({ rides: 2, okinawaRides: 3 }));
+    expect(restore().kyotoRides).toBe(0);
+  });
+
+  test.each(['london', 'iceland'])('四地版切換至 %s 後重新載入，京都次數不再從總數推算', (route) => {
+    const p = Object.assign(newProfile(route), {
+      rides: 10,
+      kyotoRides: 1,
+      best: 187,
+      stamps: 9,
+      okinawaRides: 2,
+      okinawaBest: 199,
+      okinawaStamps: 3,
+      londonRides: 3,
+      londonBest: 221,
+      londonStamps: 5,
+      icelandRides: 4,
+      icelandBest: 234,
+      icelandStamps: 14,
+    });
+    expect(save(p)).toBe(true);
+    storage.getItem.mockReturnValueOnce(storage.setItem.mock.calls[0][1]);
+    expect(restore()).toEqual(p);
   });
 
   test('車架和車衣可分色且不隨等級改變，無效顏色會還原', () => {
@@ -598,6 +771,12 @@ describe('代幣、裝備與進度', () => {
         okinawaBest: -40,
         okinawaStamps: '15',
         okinawaRides: -2,
+        londonBest: -1,
+        londonStamps: '7',
+        londonRides: -3,
+        icelandBest: '95',
+        icelandStamps: -1,
+        icelandRides: false,
         coins: -8,
         sound: 'off',
         auto: false,
@@ -616,28 +795,66 @@ describe('代幣、裝備與進度', () => {
 });
 
 describe('完整路線與完騎紀錄', () => {
-  test('連續完騎沖繩及京都，代幣累計，集章和最佳時間分開記錄', () => {
+  test('連續完騎沖繩、京都、倫敦與冰島，代幣累計，四地集章和最佳時間分開記錄', () => {
     const p = newProfile();
-    let elapsed = 0;
-    for (const route of [journeys[1], journeys[0]]) {
+    const completed = {};
+    for (const route of [journeys[1], journeys[0], journeys[2], journeys[3]]) {
       const count = p.coins;
       p.route = route.id;
-      const r = new Ride(p, () => {});
+      const gates = [];
+      const r = new Ride(p, (event) => {
+        if (event === 'gate') gates.push(p[route.stamps]);
+      });
       expect(r.route.sights.map((s) => s.name)).toEqual(route.landmarks);
       expect(p[route.stamps]).toBe(0);
       expect(p[route.best]).toBe(0);
+      expect(p[route.count]).toBe(0);
       for (let i = 0; i < 60 * 480 && !r.finished; i++) r.advance(dt, neutral);
       expect(r.finished).toBe(true);
-      expect(p[route.best]).toBe(r.elapsed);
-      expect(p[route.stamps]).toBe(15);
+      expect(gates).toEqual(route.id === 'kyoto' ? [1, 3, 11, 15] : [1, 3, 7, 15]);
+      completed[route.best] = r.elapsed;
+      completed[route.stamps] = 15;
+      completed[route.count] = 1;
+      expect(p).toMatchObject(completed);
       expect(p.coins).toBe(count + r.earned);
-      if (route.id === 'okinawa') elapsed = r.elapsed;
     }
-    expect(p.rides).toBe(2);
-    expect(p.okinawaRides).toBe(1);
-    expect(p.okinawaBest).toBe(elapsed);
-    expect(p.okinawaStamps).toBe(15);
+    expect(p.rides).toBe(4);
+    expect(p.meters).toBeCloseTo(distance * 4);
+    expect(save(p)).toBe(true);
+    storage.getItem.mockReturnValueOnce(storage.setItem.mock.calls[0][1]);
+    expect(restore()).toEqual(p);
   });
+
+  test.each(journeys)('$name 再次完騎僅更新該地最佳時間與次數，重複結算不會再發獎勵', (route) => {
+    const p = newProfile(route.id);
+    for (const site of journeys) {
+      p[site.count] = 1;
+      p[site.best] = 224;
+      p[site.stamps] = 15;
+    }
+    p.rides = 4;
+    for (const elapsed of [245, 217, 230]) {
+      const prior = p[route.best];
+      const r = new Ride(p, () => {});
+      r.s = distance - 0.01;
+      r.gates = 4;
+      r.speed = 10;
+      r.elapsed = elapsed - dt;
+      r.advance(dt, neutral);
+      r.advance(dt, neutral);
+      expect(r.finished).toBe(true);
+      expect(r.record).toBe(elapsed < prior);
+      expect(r.earned).toBe(80);
+      expect(p[route.best]).toBeCloseTo(Math.min(prior, elapsed));
+    }
+    expect(p.rides).toBe(7);
+    expect(p.coins).toBe(240);
+    for (const site of journeys) {
+      expect(p[site.count]).toBe(site === route ? 4 : 1);
+      expect(p[site.best]).toBeCloseTo(site === route ? 217 : 224);
+    }
+  });
+
   test('舊進度保留伏見稻荷印章，首次通過金閣寺時只加一次 30 枚代幣', () => {
     storage.getItem.mockReturnValueOnce(JSON.stringify({ stamps: 7, coins: 94 }));
     const p = restore();

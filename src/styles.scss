@@ -213,6 +213,28 @@ header {
   padding-left: 5px;
   text-shadow: 0 1px 8px #1116;
 }
+.nation {
+  display: flex;
+  align-items: center;
+  gap: 0.72em;
+  min-width: 8.1em;
+}
+[data-route='london'] .country i {
+  background:
+    linear-gradient(transparent 39%, #c8102e 39% 61%, transparent 61%),
+    linear-gradient(90deg, transparent 43%, #c8102e 43% 57%, transparent 57%),
+    linear-gradient(transparent 32%, #fff 32% 68%, transparent 68%),
+    linear-gradient(90deg, transparent 39%, #fff 39% 61%, transparent 61%),
+    linear-gradient(33deg, transparent 44%, white 44% 47%, #c8102e 47% 53%, white 53% 56%, transparent 56%),
+    linear-gradient(-33deg, #012169 44%, white 44% 47%, #c8102e 47% 53%, white 53% 56%, #012169 56%);
+}
+[data-route='iceland'] .country i {
+  background:
+    linear-gradient(transparent 44%, #d72828 44% 56%, transparent 56%),
+    linear-gradient(90deg, transparent 32%, #d72828 32% 40%, transparent 40%),
+    linear-gradient(transparent 37%, white 37% 63%, transparent 63%),
+    linear-gradient(90deg, #02529c 27%, white 27% 45%, #02529c 45%);
+}
 .country i {
   display: block;
   width: 1.75em;
@@ -1615,15 +1637,70 @@ main.game {
   padding: 0.32em 0 0.32em 0.9em;
   margin-left: 0.4em;
 }
-main.island {
+main[data-route='okinawa'] {
   --cover: var(--okinawa);
+}
+main[data-route='iceland'] {
+  --cover: var(--iceland);
+}
+main[data-route='london'] {
+  --cover: var(--london);
+}
+main:not([data-route='kyoto']) {
   background-position: 70% center;
 }
-.island h1 {
+main:not([data-route='kyoto']) h1 {
   font-size: min(11.7vw, 21vh);
 }
-.art.seascape {
+.journal article {
+  position: relative;
+}
+.kilometre {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  background: #090f15cc;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: white;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 540px) {
+  .kilometre {
+    display: none;
+  }
+}
+.art.single-shot {
   background-size: cover;
+}
+@media (max-width: 535px) {
+  .cover .country {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-left: 0;
+  }
+  .country b {
+    display: none;
+  }
+  .cover .locations button {
+    min-width: clamp(56px, 18vw, 72px);
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .country {
+    gap: 0.5em;
+  }
+  .nation {
+    min-width: 7.6em;
+  }
+  .cover .locations button {
+    min-width: 50px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
 }
 .locations {
   display: flex;
@@ -1706,10 +1783,10 @@ main.island {
     0 5px 16px #0007;
 }
 @media (max-aspect-ratio: 1/1) {
-  .island h1 {
+  main:not([data-route='kyoto']) h1 {
     font-size: min(18vw, 16vh);
   }
-  main.island {
+  main:not([data-route='kyoto']) {
     background-position: 86% 50%;
     &:before {
       background:
@@ -1742,11 +1819,41 @@ main.island {
   }
 }
 @media (max-width: 580px) and (orientation: portrait) {
-  main.island {
+  main:not([data-route='kyoto']) {
     background-position: 82% 50%;
   }
-  .island h1 {
+  main:not([data-route='kyoto']) h1 {
     font-size: min(23vw, 13vh);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  main:is([data-route='london'], [data-route='iceland']):not(.garage, .game) {
+    background-size: auto 64%;
+    background-position: 67% 22%;
+  }
+  main[data-route='iceland']:not(.garage, .game) {
+    background-position-x: 71%;
+  }
+  main:is([data-route='london'], [data-route='iceland']):not(.garage, .game):before {
+    background: linear-gradient(
+      180deg,
+      #101217 8%,
+      transparent 17%,
+      transparent 37%,
+      #080c1366 53%,
+      #101217 71%
+    );
+  }
+}
+@media (max-width: 580px) and (orientation: portrait) {
+  .journal .art {
+    display: flex;
+    align-items: flex-end;
+    padding: 5px;
+  }
+  .journal .art span {
+    padding: 2px 5px;
+    font-size: 11px;
   }
 }
 @media (orientation: portrait), (max-height: 880px) {

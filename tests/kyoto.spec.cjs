@@ -2,8 +2,38 @@ const { test, expect } = require('@playwright/test');
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const profileKey = 'velo-journeys-v1';
 const progress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), profileKey);
-const okinawa = ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'];
-const kyoto = ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'];
+const okinawa = {
+  id: 'okinawa',
+  name: '沖繩',
+  country: 'JAPAN',
+  section: '首里',
+  altitude: 17,
+  landmarks: ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'],
+};
+const kyoto = {
+  id: 'kyoto',
+  name: '京都',
+  country: 'JAPAN',
+  section: '東山',
+  altitude: 48,
+  landmarks: ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'],
+};
+const london = {
+  id: 'london',
+  name: '倫敦',
+  country: 'UK',
+  section: '西敏',
+  altitude: 7,
+  landmarks: ['大笨鐘', '倫敦眼', '聖保羅大教堂', '倫敦塔橋'],
+};
+const iceland = {
+  id: 'iceland',
+  name: '冰島',
+  country: 'ICELAND',
+  section: '雷克雅維克',
+  altitude: 14,
+  landmarks: ['哈爾格林姆教堂', '斯科加瀑布', '雷尼斯黑沙灘', '教堂山'],
+};
 
 async function seedProfile(page, profile, key = profileKey) {
   await page.addInitScript(
@@ -14,9 +44,51 @@ async function seedProfile(page, profile, key = profileKey) {
   );
 }
 
-async function checkJournal(page, landmarks, stamps) {
+async function checkDestination(page, { id, name, country }) {
+  await expect(page.getByRole('heading', { name: id.toUpperCase(), exact: true })).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-route', id);
+  await expect(page.locator('.country .nation')).toHaveText(country);
+  await expect(page.locator('.locations button[aria-pressed="true"]')).toHaveAttribute(
+    'aria-label',
+    '切換至' + name,
+  );
+}
+
+async function decodeBackgrounds(locator) {
+  return locator.evaluateAll((elements) =>
+    Promise.all(
+      elements.map(async (element) => {
+        const url = getComputedStyle(element).backgroundImage.match(/url\("(.+?)"\)/)?.[1];
+        if (!url) throw new Error('缺少背景圖片 ' + element.className);
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return {
+          file: new URL(url).pathname.split('/').pop(),
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+        };
+      }),
+    ),
+  );
+}
+
+async function checkJournal(page, { id, name, landmarks }, stamps) {
   await button(page, '路線資訊').click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(name + '路線');
   await expect(page.locator('.journal h3')).toHaveText(landmarks);
+  const cards = await decodeBackgrounds(page.locator('.journal .art'));
+  if (id === 'kyoto') {
+    expect(cards.map((card) => card.file)).toEqual([
+      'journal.webp',
+      'journal.webp',
+      'kinkaku.webp',
+      'journal.webp',
+    ]);
+    expect(cards[2].width).toBeGreaterThanOrEqual(600);
+  } else {
+    expect(cards.map((card) => card.file)).toEqual(landmarks.map((_, i) => id + '-' + i + '.webp'));
+  }
   if (stamps) await expect(page.locator('.journal .art span')).toHaveText(stamps);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -32,9 +104,8 @@ async function checkStandingPower(page) {
   await expect(page.locator('.floating')).toContainText(/(?=.*抽車)(?=.*[1-9]\d*\s*W)/s);
 }
 
-test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換兩條路線', async ({ page }) => {
+test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換四條路線並載入各地地標圖片', async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
@@ -42,59 +113,69 @@ test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換�
     [667, 375],
   ]) {
     await page.setViewportSize({ width, height });
-    const cover = () =>
-      page.locator('main').evaluate(async (main) => {
-        const url = getComputedStyle(main).backgroundImage.match(/url\("(.+?)"\)/)[1];
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        return { url, landscape: image.naturalWidth > image.naturalHeight };
+    await expect(page.locator('.locations button')).toHaveCount(4);
+    for (const route of [okinawa, kyoto, london, iceland]) {
+      await test.step(width + '×' + height + ' ' + route.name, async () => {
+        const select = button(page, '切換至' + route.name);
+        await expect(select).toBeInViewport({ ratio: 1 });
+        if (route !== okinawa) await select.click();
+        await checkDestination(page, route);
+        const [cover] = await decodeBackgrounds(page.locator('main'));
+        const portrait = route === kyoto && width / height <= 0.8;
+        expect(cover.file).toBe(route.id + (portrait ? '-portrait.webp' : '.webp'));
+        if (route === kyoto) expect(cover.width > cover.height).toBe(!portrait);
+        const box = await button(page, '開始騎乘').boundingBox();
+        expect(box.y).toBeGreaterThan(40);
+        expect(box.y + box.height).toBeLessThan((await page.locator('nav').boundingBox()).y);
+        expect(await page.locator('nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await checkJournal(page, route);
       });
-    const island = await cover();
-    const start = button(page, '開始騎乘');
-    const box = await start.boundingBox();
-    expect(box.y).toBeGreaterThan(40);
-    expect(box.y + box.height).toBeLessThan((await page.locator('nav').boundingBox()).y);
-    expect(await page.locator('nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await checkJournal(page, okinawa);
-    await button(page, '切換至京都').click();
-    await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
-    const city = await cover();
-    expect(city.url).not.toBe(island.url);
-    expect(city.landscape).toBe(width / height > 0.8);
-    await checkJournal(page, kyoto);
+    }
     await button(page, '切換至沖繩').click();
-    await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
+    await checkDestination(page, okinawa);
   }
   await button(page, '操作說明').click();
   await expect(page.getByRole('dialog')).toContainText('衝刺');
 });
 
-test('重新整理保留所選路線，沖繩與京都的到訪印章互不影響', async ({ page }) => {
-  await seedProfile(page, { route: 'okinawa', stamps: 7, okinawaStamps: 1, music: false, sound: false });
+test('重新整理保留所選路線，四地的到訪印章、最佳成績與完騎次數互不影響', async ({ page }) => {
+  const records = {
+    rides: 10,
+    okinawaStamps: 1,
+    okinawaBest: 181,
+    okinawaRides: 1,
+    stamps: 7,
+    best: 202,
+    kyotoRides: 2,
+    londonStamps: 6,
+    londonBest: 223,
+    londonRides: 3,
+    icelandStamps: 9,
+    icelandBest: 244,
+    icelandRides: 4,
+  };
+  await seedProfile(page, { route: 'okinawa', ...records, music: false, sound: false });
   await page.goto('./');
   await checkJournal(page, okinawa, ['已到訪', '02', '03', '04']);
-  await button(page, '切換至京都').click();
-  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
-  expect(await progress(page)).toMatchObject({ route: 'kyoto', stamps: 7, okinawaStamps: 1 });
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
-  await button(page, '路線資訊').click();
-  await expect(page.locator('.journal h3')).toHaveText(kyoto);
-  await expect(page.locator('.journal .art span')).toHaveText(['已到訪', '已到訪', '03', '已到訪']);
-  expect(
-    await page.locator('.pavilion').evaluate(async (card) => {
-      const image = new Image();
-      image.src = getComputedStyle(card).backgroundImage.match(/url\("(.+?)"\)/)[1];
-      await image.decode();
-      return image.naturalWidth;
-    }),
-  ).toBeGreaterThanOrEqual(600);
-  await page.keyboard.press('Escape');
-  await button(page, '切換至沖繩').click();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
-  await checkJournal(page, okinawa, ['已到訪', '02', '03', '04']);
+  for (const [route, stamps, best, rides] of [
+    [kyoto, ['已到訪', '已到訪', '03', '已到訪'], '03:22', '2'],
+    [london, ['01', '已到訪', '已到訪', '04'], '03:43', '3'],
+    [iceland, ['已到訪', '02', '03', '已到訪'], '04:04', '4'],
+    [okinawa, ['已到訪', '02', '03', '04'], '03:01', '1'],
+  ]) {
+    await button(page, '切換至' + route.name).click();
+    await checkDestination(page, route);
+    expect(await progress(page)).toMatchObject({ route: route.id, ...records });
+    await page.reload();
+    await checkDestination(page, route);
+    await checkJournal(page, route, stamps);
+    await button(page, '騎乘紀錄').click();
+    const rows = page.getByRole('dialog').locator('.setting');
+    await expect(rows.filter({ hasText: route.name + '最佳成績' }).locator('b')).toContainText(best);
+    await expect(rows.filter({ hasText: route.name + '完騎次數' }).locator('b')).toHaveText(rides);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
 });
 
 test('首次沿用舊版京都進度，後續優先讀取新存檔且保留原始進度', async ({ page }) => {
@@ -250,7 +331,7 @@ test('配樂在操作後循環播放，音效與音樂能獨立控制', async ({
 });
 
 test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、暫停與保留進度', async ({ page }) => {
-  test.setTimeout(180000);
+  test.setTimeout(360000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => {
@@ -259,7 +340,7 @@ test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、�
   await page.setViewportSize({ width: 640, height: 380 });
   await page.goto('./');
   await button(page, '路線資訊').click();
-  await expect(page.locator('.journal h3')).toHaveText(okinawa);
+  await expect(page.locator('.journal h3')).toHaveText(okinawa.landmarks);
   await button(page.getByRole('dialog'), '開始騎乘').click();
   await expect(page.locator('.hud')).toBeVisible({ timeout: 60000 });
   await checkAltitude(page);
@@ -278,18 +359,21 @@ test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、�
   await checkAltitude(page);
   await button(page, '暫停').click();
   await button(page, '結束騎乘，保留代幣').click();
-  for (const [city, section, alt] of [
-    ['京都', '東山', 48],
-    ['沖繩', '首里', 17],
-  ]) {
-    await button(page, '切換至' + city).click();
+  for (const route of [kyoto, london, iceland, okinawa]) {
+    await button(page, '切換至' + route.name).click();
+    await checkDestination(page, route);
     await button(page, '開始騎乘').click();
-    await expect(page.locator('.track strong')).toHaveText(section, { timeout: 60000 });
-    await expect(page.locator('.altitude')).toContainText(alt + ' m');
+    await expect(page.locator('.track strong')).toHaveText(route.section, { timeout: 60000 });
+    await expect(page.locator('canvas.scene')).toHaveAttribute('aria-label', route.name + ' 3D 賽道與車手');
+    await expect(page.locator('.altitude')).toHaveText('海拔 ' + route.altitude + ' m');
+    await expect(page.locator('.progress b')).toHaveCount(4);
     await button(page, '暫停').click();
     await button(page, '結束騎乘，保留代幣').click();
+    await checkDestination(page, route);
   }
   await page.reload();
+  await checkDestination(page, okinawa);
+  expect((await progress(page)).route).toBe('okinawa');
   await expect(page.locator('.wallet')).toContainText(/[1-9]\d*/);
   expect((await progress(page)).coins).toBeGreaterThanOrEqual(saved.coins);
   await button(page, '騎乘紀錄').click();

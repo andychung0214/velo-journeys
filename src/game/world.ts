@@ -6,10 +6,36 @@ import { FrameBudget, compactScreen, graphicsPlan } from './graphics';
 import { createCyclist } from './cyclist';
 import { contact, course, paint } from './course';
 import { okinawaCourse } from './okinawa';
+import { londonCourse } from './london';
+import { icelandCourse } from './iceland';
 import { paths } from './road';
 import type { RouteId } from './ride';
 import { Ride, Kit, clamp } from './ride';
 
+const landscapes = {
+  kyoto: { build: course, haze: 0xe9dfd8, sun: 0xffe5bf, offset: [-30, 28, -36], range: [177, 212] },
+  okinawa: { build: okinawaCourse, haze: 0xc1e4f8, sun: 0xfff4da, offset: [-32, 50, 24], range: [230, 310] },
+  london: { build: londonCourse, haze: 0xeee4db, sun: 0xffe0b2, offset: [-28, 39, 32], range: [270, 360] },
+  iceland: { build: icelandCourse, haze: 0xc3d0d3, sun: 0xffedcd, offset: [-38, 31, 36], range: [415, 520] },
+} as const;
+
+// 場景各自擁有幾何與材質。切換地區時釋放最久未使用的場景，避免四條路線一起占用顯示記憶體。
+function releaseLandscape(root: T.Group) {
+  const resources = new Set<{ dispose(): void }>();
+  root.traverse((obj) => {
+    if (obj instanceof T.InstancedMesh) resources.add(obj);
+    if (!(obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Line || obj instanceof T.Sprite))
+      return;
+    resources.add(obj.geometry);
+    for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+      resources.add(mat);
+      for (const v of Object.values(mat)) if (v instanceof T.Texture) resources.add(v);
+      if (mat instanceof T.ShaderMaterial)
+        for (const u of Object.values(mat.uniforms)) if (u.value instanceof T.Texture) resources.add(u.value);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+}
 function token() {
   const g = new T.Group();
   const art = paint(128, 128, (c) => {
@@ -207,13 +233,13 @@ export class World {
     this.camera.aspect = w / h;
     if (changed || this.renderer.getPixelRatio() !== plan.ratio)
       this.renderer.setDrawingBufferSize(w, h, plan.ratio);
-    const island = this.lastRide?.route.id === 'okinawa';
-    this.track.fog = island
-      ? new T.Fog(0xc1e4f8, this.low ? 64 : 92, this.low ? 230 : 310)
-      : new T.Fog(0xe9dfd8, this.low ? 48 : 70, this.low ? 177 : 212);
-    this.camera.far = island ? 620 : this.low ? 180 : 218;
+    const id = this.lastRide?.route.id ?? 'kyoto';
+    const { haze, range } = landscapes[id];
+    const far = range[this.low ? 0 : 1];
+    this.track.fog = new T.Fog(haze, far * 0.3, far);
+    this.camera.far = id === 'kyoto' ? far + 6 : 650;
     this.sun.castShadow = this.renderer.shadowMap.enabled = plan.shadows;
-    this.particles.setDrawRange(0, island ? 0 : plan.particles);
+    this.particles.setDrawRange(0, id === 'kyoto' ? plan.particles : 0);
   }
   // 桌機的邊緣平滑只需一次全螢幕處理，避免在每個像素上進行四次取樣。
   private draw(scene: T.Scene) {
@@ -251,8 +277,8 @@ export class World {
     this.tires.reset();
     this.side = 0;
     this.effort = 0;
-    const id = ride.route.id,
-      island = id === 'okinawa';
+    const id = ride.route.id;
+    const { build, haze, sun, offset } = landscapes[id];
     let entry = this.courses.get(id);
     if (!entry) {
       const manager = new T.LoadingManager();
@@ -260,21 +286,28 @@ export class World {
         manager.onLoad = resolve;
       });
       const group = new T.Group();
-      const update = (island ? okinawaCourse : course)(group, manager);
+      const update = build(group, manager);
       this.courses.set(id, (entry = { group, update, ready }));
     }
     if (this.active !== entry.group) {
       this.active?.removeFromParent();
+      this.courses.delete(id);
+      this.courses.set(id, entry);
+      const limit = this.hardwareAA ? 1 : 2;
+      if (this.courses.size > limit) {
+        const [oldId, old] = this.courses.entries().next().value!;
+        this.courses.delete(oldId);
+        releaseLandscape(old.group);
+      }
       this.track.add((this.active = entry.group));
       this.loaded = entry.ready;
       this.updateCourse = entry.update;
       this.prepared = undefined;
       this.quality = -1;
       this.tires.point = paths[id].point;
-      this.track.background = new T.Color(island ? 0xc1e4f8 : 0xf5ddc1);
-      this.sun.color.setHex(island ? 0xfff4da : 0xffe5bf);
-      if (island) this.lightOffset.set(-32, 50, 24);
-      else this.lightOffset.set(-30, 28, -36);
+      this.track.background = new T.Color(id === 'kyoto' ? 0xf5ddc1 : haze);
+      this.sun.color.setHex(sun);
+      this.lightOffset.fromArray(offset);
     }
     if (!this.coins.length) {
       const tokenModel = token(),

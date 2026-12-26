@@ -59,3 +59,11 @@ Barlow 與 Barlow Condensed 採用 SIL Open Font License 1.1。Three.js 採用 M
 `src/game/pavilion.ts` 建構三層金閣、檜皮色屋頂、迴廊與鳳凰。建築與庭園特徵參考[金閣寺官方導覽](https://www.shokoku-ji.jp/en/kinkakuji/guide/)。遊戲將池畔移至虛構賽道旁，並為騎乘視角調整建築位置與尺寸。
 
 `public/kinkaku.webp` 是在遊戲場景內拍攝的地標卡片。取景位置在賽道 1,622 公尺處，鏡頭朝向金閣，使用 35 度垂直視角與 800 × 960 像素的直式構圖。
+
+## 倫敦與冰島
+
+主選單的倫敦塔橋與冰島教堂山封面（`public/london.webp`、`public/iceland.webp`）及雲層全景貼圖（`public/northern-sky.webp`）使用 ImageGen 產生。兩地共八張地標卡片取景自遊戲中的 Three.js 場景，使用 720 × 900 像素的直式構圖，分別儲存為 `public/london-0.webp` 至 `london-3.webp` 及 `public/iceland-0.webp` 至 `iceland-3.webp`。
+
+倫敦街道串聯西敏宮鐘樓、倫敦眼、聖保羅大教堂與倫敦塔橋。橋上雙塔、懸索與上層通道的造型參考[倫敦塔橋官方介紹](https://www.towerbridge.org.uk/stories/top-facts-of-tower-bridge)。車道與橋面採同一條中心線。倫敦眼的輪圈與座艙分開建模，輪圈旋轉時座艙維持水平。
+
+冰島從彩色街屋、教堂廣場與高地延伸到斯科加瀑布、黑沙灘和峽灣。造型參考[雷克雅維克旅遊資訊](https://visitreykjavik.is/service/hallgrimskirkja-church)、[冰島南岸黑沙灘介紹](https://www.south.is/en/travel-info/travel-blog/black-beach-reynisfjara)及[冰島西部教堂山介紹](https://www.west.is/en/place/kirkjufell-mountain)。瀑布水幕與水霧、海面反光及浪花隨騎乘時間變化。兩地均為遊戲設計的濃縮路線，海拔、坡度、位置與比例經過調整。
