@@ -1,10 +1,40 @@
 const { test, expect } = require('@playwright/test');
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const progress = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('velo-kyoto-v1')));
+const profileKey = 'velo-journeys-v1';
+const progress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), profileKey);
+const okinawa = ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'];
+const kyoto = ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'];
 
-test('桌機、平板、手機與橫向窄螢幕能瀏覽選單和路線', async ({ page }) => {
+async function seedProfile(page, profile, key = profileKey) {
+  await page.addInitScript(
+    ({ key, profile }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(profile));
+    },
+    { key, profile },
+  );
+}
+
+async function checkJournal(page, landmarks, stamps) {
+  await button(page, '路線資訊').click();
+  await expect(page.locator('.journal h3')).toHaveText(landmarks);
+  if (stamps) await expect(page.locator('.journal .art span')).toHaveText(stamps);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+async function checkAltitude(page) {
+  const altitude = page.locator('.hud .altitude');
+  await expect(altitude).toBeInViewport();
+  await expect(altitude).toContainText(/海拔\s*[+-]?\d+(?:\.\d+)?\s*m/);
+}
+
+async function checkStandingPower(page) {
+  await expect(page.locator('.floating')).toContainText(/(?=.*抽車)(?=.*[1-9]\d*\s*W)/s);
+}
+
+test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換兩條路線', async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
@@ -12,34 +42,45 @@ test('桌機、平板、手機與橫向窄螢幕能瀏覽選單和路線', async
     [667, 375],
   ]) {
     await page.setViewportSize({ width, height });
-    const cover = await page.locator('main').evaluate(async (main) => {
-      const url = getComputedStyle(main).backgroundImage.match(/url\("(.+?)"\)/)[1];
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      return image.naturalWidth > image.naturalHeight;
-    });
-    expect(cover).toBe(width / height > 0.8);
+    const cover = () =>
+      page.locator('main').evaluate(async (main) => {
+        const url = getComputedStyle(main).backgroundImage.match(/url\("(.+?)"\)/)[1];
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return { url, landscape: image.naturalWidth > image.naturalHeight };
+      });
+    const island = await cover();
     const start = button(page, '開始騎乘');
     const box = await start.boundingBox();
     expect(box.y).toBeGreaterThan(40);
     expect(box.y + box.height).toBeLessThan((await page.locator('nav').boundingBox()).y);
     expect(await page.locator('nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await button(page, '路線資訊').click();
-    await expect(page.locator('.journal h3')).toHaveText(['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社']);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await checkJournal(page, okinawa);
+    await button(page, '切換至京都').click();
+    await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
+    const city = await cover();
+    expect(city.url).not.toBe(island.url);
+    expect(city.landscape).toBe(width / height > 0.8);
+    await checkJournal(page, kyoto);
+    await button(page, '切換至沖繩').click();
+    await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
   }
   await button(page, '操作說明').click();
   await expect(page.getByRole('dialog')).toContainText('衝刺');
 });
 
-test('三個舊印章沿用原本的地標，金閣寺卡片能載入', async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('velo-kyoto-v1', JSON.stringify({ stamps: 7, music: false, sound: false })),
-  );
+test('重新整理保留所選路線，沖繩與京都的到訪印章互不影響', async ({ page }) => {
+  await seedProfile(page, { route: 'okinawa', stamps: 7, okinawaStamps: 1, music: false, sound: false });
   await page.goto('./');
+  await checkJournal(page, okinawa, ['已到訪', '02', '03', '04']);
+  await button(page, '切換至京都').click();
+  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
+  expect(await progress(page)).toMatchObject({ route: 'kyoto', stamps: 7, okinawaStamps: 1 });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
   await button(page, '路線資訊').click();
+  await expect(page.locator('.journal h3')).toHaveText(kyoto);
   await expect(page.locator('.journal .art span')).toHaveText(['已到訪', '已到訪', '03', '已到訪']);
   expect(
     await page.locator('.pavilion').evaluate(async (card) => {
@@ -49,6 +90,25 @@ test('三個舊印章沿用原本的地標，金閣寺卡片能載入', async ({
       return image.naturalWidth;
     }),
   ).toBeGreaterThanOrEqual(600);
+  await page.keyboard.press('Escape');
+  await button(page, '切換至沖繩').click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'OKINAWA' })).toBeVisible();
+  await checkJournal(page, okinawa, ['已到訪', '02', '03', '04']);
+});
+
+test('首次沿用舊版京都進度，後續優先讀取新存檔且保留原始進度', async ({ page }) => {
+  // 只有遷移案例會寫入舊版儲存鍵。
+  const legacyKey = 'velo-kyoto-v1';
+  const legacy = { coins: 213, stamps: 7, owned: { bike: 2 }, kit: { bike: 1 } };
+  await seedProfile(page, legacy, legacyKey);
+  await page.goto('./');
+  await expect(page.locator('.wallet')).toContainText('213');
+  await button(page, '全部靜音').click();
+  expect(await progress(page)).toMatchObject({ ...legacy, sound: false, music: false, okinawaStamps: 0 });
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), legacyKey)).toEqual(legacy);
+  await page.reload();
+  await expect(button(page, '開啟聲音')).toBeVisible();
 });
 
 test('切換音效和配色不會被舊分頁覆寫', async ({ page, context }) => {
@@ -68,10 +128,9 @@ test('切換音效和配色不會被舊分頁覆寫', async ({ page, context }) 
 
 test('旋轉車手、預覽、解鎖、換回原裝及重新載入', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('./');
   // 專用測試存檔，驗證消費、裝備和重新載入。
-  await page.evaluate(() => localStorage.setItem('velo-kyoto-v1', JSON.stringify({ coins: 300, earned: 300 })));
-  await page.reload();
+  await seedProfile(page, { coins: 300, earned: 300 });
+  await page.goto('./');
   await button(page, '裝備車庫').click();
   await button(page, '旋轉車手').click();
   await expect(button(page, '森林綠')).toHaveAttribute('aria-pressed', 'true');
@@ -83,19 +142,83 @@ test('旋轉車手、預覽、解鎖、換回原裝及重新載入', async ({ pa
   await expect(page.locator('.wallet')).toContainText('300');
   await page.locator('.slots button').filter({ hasText: '公路車' }).click();
   await expect(button(page, '倫敦藍')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByText('競速碳纖', { exact: false }).click();
+  const levels = page.locator('.levels button');
+  await expect(levels).toHaveCount(5);
+  await levels.nth(2).click();
   await expect(page.locator('.primary')).toBeDisabled();
-  await page.getByText('破風碳纖', { exact: false }).click();
+  await levels.nth(1).click();
   await page.locator('.primary').click();
   await expect(page.locator('.wallet')).toContainText('120');
   expect((await progress(page)).kit.bike).toBe(1);
   await page.reload();
   await button(page, '裝備車庫').click();
-  await expect(page.locator('.levels .chosen')).toContainText('破風碳纖');
-  await page.getByText('耐力碳纖', { exact: false }).click();
+  await expect(levels.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await levels.nth(2).click();
+  await expect(page.locator('.primary')).toBeDisabled();
+  await expect(page.locator('.primary')).toContainText('330');
+  await levels.nth(0).click();
   await button(page, '套用裝備').click();
   expect((await progress(page)).coins).toBe(120);
   expect((await progress(page)).kit).toMatchObject({ bike: 0, bikeColor: 2, jerseyColor: 3 });
+});
+
+test('五個裝備欄位各有五級，逐級購買最高等級後換路線仍可使用', async ({ page }) => {
+  const coins = 20000;
+  await seedProfile(page, { coins, earned: coins, route: 'okinawa', music: false, sound: false });
+  await page.goto('./');
+  await button(page, '裝備車庫').click();
+  const slots = page.locator('.slots button');
+  const levels = page.locator('.levels button');
+  const purchase = page.locator('.locker .primary');
+  await expect(slots).toHaveCount(5);
+  for (const slot of await slots.all()) {
+    await slot.click();
+    await expect(levels).toHaveCount(5);
+    await expect(levels.locator('b')).toHaveText(['LV.1', 'LV.2', 'LV.3', 'LV.4', 'LV.5']);
+    const prices = await levels.locator('small').allTextContents();
+    expect(prices).toHaveLength(5);
+    let previous = 0;
+    for (const text of prices.slice(1)) {
+      const price = Number(text.replace(/\D/g, ''));
+      expect(price).toBeGreaterThan(previous);
+      previous = price;
+    }
+  }
+  await slots.filter({ hasText: '公路車' }).click();
+  await levels.nth(4).click();
+  await expect(purchase).toBeDisabled();
+  await expect(page.locator('.wallet')).toContainText(String(coins));
+  let balance = coins;
+  for (let level = 1; level <= 4; level++) {
+    const choice = levels.nth(level);
+    const price = Number((await choice.locator('small').textContent()).replace(/\D/g, ''));
+    expect(price).toBeGreaterThan(0);
+    await choice.click();
+    await expect(purchase).toBeEnabled();
+    await purchase.click();
+    balance -= price;
+    await expect(choice).toContainText('使用中');
+    expect(await progress(page)).toMatchObject({
+      coins: balance,
+      owned: { bike: level },
+      kit: { bike: level },
+    });
+  }
+  await button(page, '主選單').click();
+  await button(page, '切換至京都').click();
+  await page.reload();
+  await button(page, '裝備車庫').click();
+  await expect(levels.nth(4)).toContainText('使用中');
+  await levels.first().click();
+  await button(page, '套用裝備').click();
+  await levels.nth(4).click();
+  await button(page, '套用裝備').click();
+  expect(await progress(page)).toMatchObject({
+    route: 'kyoto',
+    coins: balance,
+    owned: { bike: 4 },
+    kit: { bike: 4 },
+  });
 });
 
 test('配樂在操作後循環播放，音效與音樂能獨立控制', async ({ page }) => {
@@ -126,7 +249,7 @@ test('配樂在操作後循環播放，音效與音樂能獨立控制', async ({
   await expect(page.getByRole('switch', { name: '音效', exact: true })).not.toBeChecked();
 });
 
-test('實際進入 3D 賽道、收幣、切換視角、暫停、繼續與結算', async ({ page }) => {
+test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、暫停與保留進度', async ({ page }) => {
   test.setTimeout(180000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -135,31 +258,51 @@ test('實際進入 3D 賽道、收幣、切換視角、暫停、繼續與結算'
   });
   await page.setViewportSize({ width: 640, height: 380 });
   await page.goto('./');
-  await button(page, '開始騎乘').click();
+  await button(page, '路線資訊').click();
+  await expect(page.locator('.journal h3')).toHaveText(okinawa);
+  await button(page.getByRole('dialog'), '開始騎乘').click();
   await expect(page.locator('.hud')).toBeVisible({ timeout: 60000 });
+  await checkAltitude(page);
+  await expect(page.locator('.progress b')).toHaveCount(4);
   await page.keyboard.down('Space');
-  await expect(page.locator('.wallet')).not.toHaveText('V0', { timeout: 80000 });
+  await expect(page.locator('.hud .wallet')).toContainText(/[1-9]\d*/, { timeout: 80000 });
   await page.keyboard.up('Space');
   await page.keyboard.press('c');
   await page.keyboard.press('p');
   await expect(button(page, '繼續騎乘')).toBeVisible();
   const saved = await progress(page);
+  expect(saved.route).toBe('okinawa');
   expect(saved.coins).toBeGreaterThan(0);
   expect(saved.camera).toBe(1);
   await button(page, '繼續騎乘').click();
+  await checkAltitude(page);
   await button(page, '暫停').click();
   await button(page, '結束騎乘，保留代幣').click();
+  for (const [city, section, alt] of [
+    ['京都', '東山', 48],
+    ['沖繩', '首里', 17],
+  ]) {
+    await button(page, '切換至' + city).click();
+    await button(page, '開始騎乘').click();
+    await expect(page.locator('.track strong')).toHaveText(section, { timeout: 60000 });
+    await expect(page.locator('.altitude')).toContainText(alt + ' m');
+    await button(page, '暫停').click();
+    await button(page, '結束騎乘，保留代幣').click();
+  }
   await page.reload();
-  await expect(page.locator('.wallet')).not.toHaveText('V0');
+  await expect(page.locator('.wallet')).toContainText(/[1-9]\d*/);
+  expect((await progress(page)).coins).toBeGreaterThanOrEqual(saved.coins);
   await button(page, '騎乘紀錄').click();
   await expect(page.getByRole('dialog')).toContainText('累積里程');
   expect(errors).toEqual([]);
 });
 
-test('桌機自動畫質首幀與高畫質使用原生 1920×1080，縮小視窗後符合 1280×720', async ({ page }) => {
+test('京都賽道首幀與高畫質使用原生 1920×1080，縮小視窗後符合 1280×720', async ({ page }) => {
   test.setTimeout(180000);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('./');
+  await button(page, '切換至京都').click();
+  await expect(page.getByRole('heading', { name: 'KYOTO' })).toBeVisible();
   // 騎乘資訊首次出現時，第 1 幀已繪製完畢。立即記錄實際像素，避免輪詢時自動降階。
   const capture = await page.locator('canvas.scene').evaluateHandle((canvas) => {
     const read = () => {
@@ -182,6 +325,8 @@ test('桌機自動畫質首幀與高畫質使用原生 1920×1080，縮小視窗
   const currentSize = () => capture.evaluate((state) => state.read());
   await button(page, '開始騎乘').click();
   await expect(page.locator('.hud')).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('.track strong')).toContainText('東山');
+  await checkAltitude(page);
   await page.keyboard.press('p');
   expect(await capture.evaluate((state) => state.first)).toEqual(fullHD);
   await button(page, '設定').click();
@@ -229,12 +374,11 @@ async function expectHop(page, trigger) {
 
 async function startTechniques(page, auto) {
   // 降低軟體繪圖負擔，仍透過實際騎乘達到各技巧的速度門檻。
-  await page.addInitScript((auto) => {
-    localStorage.setItem('velo-kyoto-v1', JSON.stringify({ auto, sound: false, music: false, quality: 1 }));
-  }, auto);
+  await seedProfile(page, { auto, route: 'okinawa', sound: false, music: false, quality: 1 });
   await page.goto('./');
   await button(page, '開始騎乘').click();
   await expect(page.locator('.hud')).toBeVisible({ timeout: 60000 });
+  await checkAltitude(page);
   for (const key of ['J', 'K', 'L', 'F', 'V']) {
     await expect(technique(page, key)).toBeInViewport({ ratio: 0.99 });
     await pressed(page, key, false);
@@ -257,9 +401,11 @@ test('鍵盤技巧需符合速度門檻，點按兔跳及按住其他技巧後�
   await expectHop(page, () => page.keyboard.press('KeyK'));
   await page.keyboard.down('KeyF');
   await pressed(page, 'F', true);
+  await checkStandingPower(page);
   await speed(page).toBeGreaterThanOrEqual(18);
   await page.keyboard.up('KeyF');
   await pressed(page, 'F', false);
+  await expect(page.locator('.move-label')).toHaveCount(0);
   for (const key of ['J', 'L', 'V']) {
     await page.keyboard.down('Key' + key);
     await pressed(page, key, true);
@@ -285,9 +431,11 @@ test.describe('手機技巧操作', () => {
     const stand = await finger(technique(page, 'F'));
     await touch('touchStart', stand);
     await pressed(page, 'F', true);
+    await checkStandingPower(page);
     await speed(page).toBeGreaterThanOrEqual(18);
     await touch('touchEnd');
     await pressed(page, 'F', false);
+    await expect(page.locator('.move-label')).toHaveCount(0);
     const wheelie = await finger(technique(page, 'L'));
     await touch('touchStart', wheelie);
     await pressed(page, 'L', true);

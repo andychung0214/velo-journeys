@@ -204,6 +204,8 @@ header {
   width: max-content;
 }
 .country {
+  position: relative;
+  z-index: 1;
   font-size: clamp(15px, 1.24vw, 25px);
   letter-spacing: 0.225em;
   gap: 1em;
@@ -226,6 +228,7 @@ header {
   margin: 0 0.12em 0 0;
 }
 h1 {
+  pointer-events: none;
   font:
     italic 800 min(13.3vw, 24vh)/0.96 'Barlow Condensed',
     Impact,
@@ -1214,7 +1217,7 @@ main.game {
     left: 14px;
   }
   .floating {
-    top: 155px;
+    top: calc(155px + max(14px, env(safe-area-inset-top)));
   }
   .incline {
     font-size: 12px;
@@ -1603,5 +1606,188 @@ main.game {
   * {
     transition: none !important;
     animation: none !important;
+  }
+}
+.brand span {
+  font-size: 0.48em;
+  letter-spacing: 0.12em;
+  border-left: 1px solid #ffffff75;
+  padding: 0.32em 0 0.32em 0.9em;
+  margin-left: 0.4em;
+}
+main.island {
+  --cover: var(--okinawa);
+  background-position: 70% center;
+}
+.island h1 {
+  font-size: min(11.7vw, 21vh);
+}
+.art.seascape {
+  background-size: cover;
+}
+.locations {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #ffffff5a;
+  border-radius: 999px;
+  background: #09121dc9;
+  button {
+    border-radius: 999px;
+    min-height: 36px;
+    min-width: 76px;
+    letter-spacing: 0.1em;
+    padding: 2px 12px;
+    font-size: clamp(14px, 1vw, 18px);
+    font-weight: 700;
+  }
+  button:hover {
+    background: #ffffff2e;
+  }
+  button[aria-pressed='true'] {
+    background: #fff;
+    color: #121920;
+  }
+}
+.telemetry {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 7px;
+  border-top: var(--line);
+  padding-top: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.power {
+  color: #ffd66e;
+}
+.power.pushing {
+  color: #8bffd7;
+}
+.track .stamped {
+  color: #ffe090;
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  .track .stamped {
+    font-size: 10px;
+  }
+}
+@media (max-width: 695px) and (orientation: landscape) {
+  .locker .levels small v-icon {
+    display: none;
+  }
+}
+.floating {
+  .move-label {
+    background: #062e2ced;
+    border: 1px solid #a1fddb;
+    span {
+      color: #9ff4d1;
+      margin-left: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  .terrain {
+    display: flex;
+    align-items: center;
+    color: #ffdb7c;
+    gap: 8px;
+  }
+}
+.techniques button[aria-pressed='true'] {
+  transform: translateY(-3px);
+  box-shadow:
+    0 3px 0 #fff,
+    0 5px 16px #0007;
+}
+@media (max-aspect-ratio: 1/1) {
+  .island h1 {
+    font-size: min(18vw, 16vh);
+  }
+  main.island {
+    background-position: 86% 50%;
+    &:before {
+      background:
+        linear-gradient(0, #050913e3, #05091380 31%, transparent 64%),
+        linear-gradient(180deg, #08102086, transparent 22%);
+    }
+  }
+}
+@media (max-width: 760px), (max-height: 640px) {
+  .brand span {
+    display: none;
+  }
+  .telemetry {
+    font-size: 12px;
+    padding-top: 4px;
+    margin-top: 5px;
+  }
+  .locations button {
+    min-width: 62px;
+    min-height: 32px;
+  }
+  .floating b {
+    font-size: 14px;
+    padding: 7px 12px;
+  }
+}
+@media (pointer: coarse), (max-width: 900px) {
+  .terrain kbd {
+    display: none;
+  }
+}
+@media (max-width: 580px) and (orientation: portrait) {
+  main.island {
+    background-position: 82% 50%;
+  }
+  .island h1 {
+    font-size: min(23vw, 13vh);
+  }
+}
+@media (orientation: portrait), (max-height: 880px) {
+  .locker .levels {
+    gap: 5px;
+    margin: 12px 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    button {
+      font-size: clamp(11px, 1.4vw, 14px);
+      padding: 6px 0;
+      gap: 5px;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 80px;
+      b {
+        font-size: 13px;
+      }
+      small {
+        margin: 0;
+        gap: 2px;
+        font-size: 11px;
+      }
+      .coin {
+        font-size: 12px;
+      }
+    }
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .locker .levels {
+    margin: 6px 0;
+  }
+  .locker .levels button {
+    min-height: 63px;
+    gap: 2px;
+    padding: 3px 0;
+  }
+  .locations button {
+    min-height: 26px;
+  }
+  .telemetry {
+    font-size: 11px;
   }
 }

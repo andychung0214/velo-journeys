@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { point } from './course';
+import { paths } from './road';
 
 const strips = 160,
   grains = 48,
@@ -27,6 +27,7 @@ function rubber() {
 }
 
 export class TireEffects {
+  point = paths.kyoto.point;
   private readonly mark = new T.Mesh(
     new T.BufferGeometry(),
     new T.MeshBasicMaterial({
@@ -133,8 +134,8 @@ export class TireEffects {
       this.edge.setXYZ(k + 1, this.right.x, this.right.y, this.right.z);
     }
     const half = 0.023 + 0.021 * strength;
-    point(s + sin * half, x - cos * half, 0.016, this.left);
-    point(s - sin * half, x + cos * half, 0.016, this.right);
+    this.point(s + sin * half, x - cos * half, 0.016, this.left);
+    this.point(s - sin * half, x + cos * half, 0.016, this.right);
     if (join) {
       this.edge.setXYZ(k + 2, this.left.x, this.left.y, this.left.z);
       this.edge.setXYZ(k + 3, this.right.x, this.right.y, this.right.z);
@@ -215,7 +216,7 @@ export class TireEffects {
       const age = t / p.life;
       const grit = p.size < 0.1;
       const h = 0.035 + t * (p.lift - (grit ? 4.9 : 0.31) * t);
-      point(p.s + p.ds * t, p.x + p.dx * t, h, this.pos);
+      this.point(p.s + p.ds * t, p.x + p.dx * t, h, this.pos);
       this.centers.setXYZ(count, this.pos.x, this.pos.y, this.pos.z);
       this.diameter.setX(count, p.size * (grit ? 1 : 0.5 + 2.3 * age));
       this.colors.setXYZW(count, p.shade, p.shade * 0.85, p.shade * 0.71, p.alpha * (1 - age));

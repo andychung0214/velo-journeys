@@ -6,7 +6,7 @@ module.exports = defineConfig({
   timeout: 120000,
   expect: { timeout: 30000 },
   use: {
-    baseURL: process.env.VELO_URL || 'http://127.0.0.1:4827/kyoto-velo/',
+    baseURL: process.env.VELO_URL || 'http://127.0.0.1:4827/velo-journeys/',
     launchOptions:
       process.env.VELO_GPU === '1'
         ? { channel: 'chromium', args: ['--enable-gpu', '--use-angle=d3d11'] }
@@ -17,7 +17,7 @@ module.exports = defineConfig({
     ? undefined
     : {
         command: 'node tests/serve.cjs',
-        url: 'http://127.0.0.1:4827/kyoto-velo/',
+        url: 'http://127.0.0.1:4827/velo-journeys/',
         reuseExistingServer: !process.env.CI,
       },
 });

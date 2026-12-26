@@ -1,16 +1,23 @@
-<main [style.--accent]="colors[p.color]" [class.garage]="page === 'garage'" [class.game]="inGame">
+<main
+  [class.island]="island"
+  [style.--accent]="colors[p.color]"
+  [class.garage]="page === 'garage'"
+  [class.game]="inGame"
+>
   <canvas
     #stage
     class="scene"
     [class.visible]="inGame || page === 'garage'"
     (pointerdown)="drag($event)"
     (pointermove)="move($event)"
-    aria-label="京都 3D 賽道與車手"
+    [attr.aria-label]="route.name + ' 3D 賽道與車手'"
   ></canvas>
   <div class="surface" [attr.inert]="panel ? '' : null">
     @if (page === 'menu') {
       <header>
-        <div class="brand" aria-label="VÉLO"><img src="velo.svg" width="54" height="36" alt="" />VÉLO</div>
+        <div class="brand" aria-label="VÉLO Journeys">
+          <img src="velo.svg" width="54" height="36" alt="" />VÉLO <span>JOURNEYS</span>
+        </div>
         <div class="tools">
           <span class="wallet" title="代幣"><i class="coin">V</i>{{ p.coins }}</span>
           <button
@@ -31,8 +38,21 @@
         </div>
       </header>
       <section class="cover">
-        <div class="country"><i></i>JAPAN <b></b> 京都</div>
-        <h1>KYOTO</h1>
+        <div class="country">
+          <i></i>JAPAN <b></b>
+          <div class="locations" role="group" aria-label="選擇騎乘地區">
+            @for (destination of destinations; track destination.id) {
+              <button
+                [attr.aria-label]="'切換至' + destination.name"
+                [attr.aria-pressed]="route.id === destination.id"
+                (click)="choose(destination.id)"
+              >
+                {{ destination.name }}
+              </button>
+            }
+          </div>
+        </div>
+        <h1>{{ route.title }}</h1>
         <div class="metrics">
           <span title="路線距離"><v-icon name="route" />2.4 <small>km</small></span>
           <span title="累積爬升"><v-icon name="climb" />{{ climb }} <small>m</small></span>
@@ -58,7 +78,7 @@
       <div class="shade">
         <div class="loading">
           <img src="velo.svg" width="64" alt="" /><strong>{{
-            loadingGarage ? '準備車庫' : '準備京都賽道'
+            loadingGarage ? '準備車庫' : '準備' + route.name + '賽道'
           }}</strong
           ><span></span> <button (click)="menu()">取消</button>
         </div>
@@ -104,9 +124,9 @@
           </div>
         }
         <div class="levels">
-          @for (n of [0, 1, 2]; track n) {
+          @for (name of slot.names; track $index; let n = $index) {
             <button (click)="preview(n)" [class.chosen]="level === n" [attr.aria-pressed]="level === n">
-              <b>LV.{{ n + 1 }}</b> {{ slot.names[n] }}
+              <b>LV.{{ n + 1 }}</b> {{ name }}
               @if (n === equipped) {
                 <small><v-icon name="check" />使用中</small>
               } @else if (n <= owned) {
@@ -149,14 +169,19 @@
             <div><i [style.width.%]="ride.stamina"></i></div>
           </div>
           <div class="incline">
-            <v-icon name="climb" />{{ (ride.slope * 100).toFixed(1) }}% <v-icon name="clock" />{{
-              clock(ride.elapsed)
-            }}
+            <v-icon name="climb" />{{ ride.slope >= 0.0005 ? '+' : '' }}{{ (ride.slope * 100).toFixed(1) }}%
+            <v-icon name="clock" />{{ clock(ride.elapsed) }}
+          </div>
+          <div class="telemetry">
+            <span class="altitude">海拔 {{ ride.altitude.toFixed(0) }} m</span
+            ><span class="power" [class.pushing]="ride.stand > 0.1 || ride.sprinting">{{ ride.power }} W</span>
           </div>
         </div>
         <div class="track">
           <div>
-            <strong>{{ ride.section }}</strong
+            <strong [class.stamped]="ride.passingLandmark">{{
+              ride.passingLandmark ? sights[ride.gates - 1].name + ' ✓' : ride.section
+            }}</strong
             ><b>{{ (ride.s / 1000).toFixed(2) }} <small>/ 2.40 km</small></b>
           </div>
           <div class="progress">
@@ -174,8 +199,17 @@
         <div class="floating">
           @if (ride.hopCue; as cue) {
             <b class="hop-cue" [class.takeoff]="cue === '現在起跳'">{{ cue }}</b>
+          } @else if (ride.techniqueInfo) {
+            <b class="move-label"
+              >{{ ride.technique }} <span>{{ ride.techniqueInfo }}</span></b
+            >
           } @else if (ride.message) {
             <b>{{ ride.message }}</b>
+          } @else if (ride.guidance) {
+            <b class="terrain"
+              >{{ ride.guidance === 'KeyF' ? '上坡 · 按住抽車' : '下坡 · 按住低趴' }}
+              <kbd>{{ ride.guidance === 'KeyF' ? 'F' : 'V' }}</kbd></b
+            >
           } @else if (ride.technique) {
             <b>{{ ride.technique }}</b>
           } @else if (ride.draft) {
@@ -207,7 +241,7 @@
               [attr.aria-keyshortcuts]="action.key"
               [attr.data-key]="action.code"
               [title]="action.help"
-              [class.cued]="action.code === 'KeyK' && !!ride.hopCue"
+              [class.cued]="ride.hopCue ? action.code === 'KeyK' : action.code === ride.guidance"
               [class.cooling]="action.code === 'KeyK' && !ride.jumping && ride.hopCooldown > 0"
               (pointerdown)="press($event, action.code)"
               (contextmenu)="$event.preventDefault()"
@@ -240,7 +274,7 @@
             <button class="option" (click)="open('guide')">操作說明</button>
             <button class="option" (click)="menu()">結束騎乘，保留代幣</button>
           } @else {
-            <small class="eyebrow">KYOTO　/　FINISH</small>
+            <small class="eyebrow">{{ route.title }}　/　FINISH</small>
             <h2>{{ ride.record ? '個人最佳紀錄' : '完成騎乘' }}</h2>
             <div class="time">{{ clock(ride.elapsed) }}</div>
             <p>{{ medal(ride.elapsed) }}　·　平均時速 {{ (8640 / ride.elapsed).toFixed(1) }} km/h</p>
@@ -273,11 +307,17 @@
         @switch (panel) {
           @case ('route') {
             <small class="eyebrow">ROUTE　/　2.4 KM</small>
-            <h2 id="panel-title">京都路線</h2>
+            <h2 id="panel-title">{{ route.name }}路線</h2>
             <div class="journal">
               @for (s of sights; track s.name; let i = $index) {
                 <article>
-                  <div class="art" [class.pavilion]="s.art === null" [style.background-position-x.%]="s.art">
+                  <div
+                    class="art"
+                    [class.pavilion]="s.art === null"
+                    [class.seascape]="island"
+                    [style.background-image]="island ? 'url(okinawa-' + i + '.webp)' : null"
+                    [style.background-position-x.%]="island ? 50 : s.art"
+                  >
                     <span>{{ visited(i) ? '已到訪' : '0' + (i + 1) }}</span>
                   </div>
                   <h3>{{ s.name }}</h3>
@@ -285,7 +325,10 @@
                 </article>
               }
             </div>
-            <p>這條虛構賽道串起京都四處地標。每通過一處獲得 30 枚代幣，完騎再得 80 枚。</p>
+            <p>
+              這條賽道串起{{ route.name }}四處地標，距離與海拔為遊戲模擬值。每通過一處獲得 30 枚代幣，完騎再得
+              80 枚。
+            </p>
             <div class="setting">
               @for (m of medals; track m.name) {
                 <span>{{ m.name }}　{{ clock(m.seconds) }}</span>
@@ -413,10 +456,10 @@
             <small class="eyebrow">RIDE LOG</small>
             <h2 id="panel-title">騎乘紀錄</h2>
             <div class="setting">
-              最佳成績 <b>{{ medal(p.best) }} {{ p.best ? clock(p.best) : '—' }}</b>
+              {{ route.name }}最佳成績 <b>{{ medal(best) }} {{ best ? clock(best) : '—' }}</b>
             </div>
             <div class="setting">
-              完騎次數 <b>{{ p.rides }}</b>
+              {{ route.name }}完騎次數 <b>{{ island ? p.okinawaRides : p.rides - p.okinawaRides }}</b>
             </div>
             <div class="setting">
               累積里程 <b>{{ (p.meters / 1000).toFixed(2) }} km</b>

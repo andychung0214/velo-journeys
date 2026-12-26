@@ -1,4 +1,4 @@
-name: Publish Kyoto Vélo
+name: Publish VÉLO Journeys
 on:
   push:
     branches: [main]

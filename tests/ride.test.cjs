@@ -10,17 +10,125 @@ const compiled = ts.transpileModule(readFileSync(filename, 'utf8'), {
 const storage = { getItem: jest.fn(), setItem: jest.fn() };
 const model = {};
 runInNewContext(compiled.outputText, { exports: model, localStorage: storage }, { filename });
-const { Ride, slots, equip, newProfile, restore, save, clock, sights, distance } = model;
+const { Ride, slots, equip, newProfile, restore, save, clock, sights, distance, routes, profileKey } = model;
 const neutral = { pedal: false, sprint: false, brake: false, steer: 0 };
 const sprint = { ...neutral, sprint: true };
 const dt = 1 / 60;
 
-function emptyRoad(onEvent = () => {}) {
-  const ride = new Ride(newProfile(), onEvent);
+function emptyRoad(onEvent = () => {}, route = 'kyoto') {
+  const ride = new Ride(newProfile(route), onEvent);
   ride.rivals = [];
   ride.items = [];
   return ride;
 }
+
+const journeys = [
+  {
+    id: 'kyoto',
+    name: '京都',
+    climb: 34,
+    heights: [
+      [0, 48],
+      [1200, 58],
+      [2400, 48],
+    ],
+    ascent: 216,
+    descent: 600,
+    best: 'best',
+    stamps: 'stamps',
+    landmarks: ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'],
+  },
+  {
+    id: 'okinawa',
+    name: '沖繩',
+    climb: 42,
+    heights: [
+      [0, 17.292],
+      [195, 30],
+      [490, 12],
+      [1100, 26],
+      [1390, 7],
+      [1800, 7],
+      [2090, 13],
+      [2370, 7],
+    ],
+    ascent: 55,
+    descent: 342,
+    best: 'okinawaBest',
+    stamps: 'okinawaStamps',
+    landmarks: ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'],
+  },
+];
+
+describe.each(journeys)('$name 的海拔、坡度與抽車功率', ({ id, heights, climb, ascent, descent }) => {
+  test('海拔符合沿線高度，坡度與路面高度變化一致，累積爬升只計上坡', () => {
+    const r = emptyRoad(undefined, id);
+    for (const [meters, altitude] of heights) {
+      r.s = meters;
+      expect(r.altitude).toBeCloseTo(altitude, 3);
+    }
+    r.s = 0;
+    let last = r.altitude;
+    let total = 0;
+    let largestError = 0;
+    for (let meter = 1; meter <= distance; meter++) {
+      r.s = meter - 0.5;
+      const slope = r.slope;
+      r.s = meter;
+      const rise = r.altitude - last;
+      largestError = Math.max(largestError, Math.abs(slope - rise));
+      total += Math.max(rise, 0);
+      last = r.altitude;
+    }
+    expect(largestError).toBeLessThan(0.00001);
+    expect(Math.round(total)).toBe(climb);
+    expect(r.route.climb).toBe(climb);
+    r.s = ascent;
+    expect(r.slope).toBeGreaterThan(0.05);
+    r.s = descent;
+    expect(r.slope).toBeLessThan(-0.05);
+  });
+
+  test('相同初速爬坡 40 公尺，抽車比坐姿更快且實際多消耗體力', () => {
+    function rideHill(stand) {
+      const r = emptyRoad(undefined, id);
+      r.s = ascent;
+      r.speed = 6;
+      const keys = { ...neutral, pedal: true, stand };
+      for (let i = 0; i < 60 * 15 && r.s < ascent + 40; i++) r.advance(dt, keys);
+      expect(r.s).toBeGreaterThanOrEqual(ascent + 40);
+      expect(r.sprinting).toBe(false);
+      return r;
+    }
+    const seated = rideHill(false);
+    const standing = rideHill(true);
+    expect(seated.power).toBe(310);
+    expect(standing.power).toBeGreaterThan(seated.power);
+    expect(standing.elapsed).toBeLessThan(seated.elapsed);
+    expect(standing.speed).toBeGreaterThan(seated.speed);
+    expect(standing.standingWatts).toBe(standing.power - 310);
+    expect(standing.techniqueInfo).toBe('+' + standing.standingWatts + ' W');
+    expect(standing.stamina).toBeLessThan(seated.stamina);
+  });
+
+  test('抽車的額外功率隨正坡度增加，低趴滑行與煞車不輸出功率', () => {
+    const uphill = emptyRoad(undefined, id);
+    const downhill = emptyRoad(undefined, id);
+    uphill.s = ascent;
+    downhill.s = descent;
+    for (const r of [uphill, downhill]) {
+      r.speed = 7;
+      for (let i = 0; i < 30; i++) r.advance(dt, { ...neutral, stand: true });
+      expect(r.technique).toBe('抽車');
+      expect(r.power).toBeGreaterThan(310);
+    }
+    expect(uphill.power).toBeGreaterThan(downhill.power);
+    uphill.advance(dt, { ...neutral, stand: true, brake: true });
+    downhill.advance(dt, { ...neutral, tuck: true });
+    expect(uphill.power).toBe(0);
+    expect(downhill.power).toBe(0);
+  });
+});
 
 describe('操控與騎乘物理', () => {
   test('手動模式放開踏板後滑行，煞車優先於踩踏與衝刺', () => {
@@ -309,6 +417,8 @@ describe('騎乘技巧與動作切換', () => {
     expect(standing.stand).toBeGreaterThan(0.8);
     expect(standing.sprinting).toBe(false);
     expect(standing.speed).toBeGreaterThan(seated.speed);
+    expect(standing.standingWatts).toBe(standing.power - 310);
+    expect(standing.techniqueInfo).toBe('+' + standing.standingWatts + ' W');
     expect(standing.stamina).toBeLessThan(seated.stamina);
     hold(standing, 45);
     expect(standing.stand).toBeLessThan(0.05);
@@ -337,58 +447,109 @@ describe('代幣、裝備與進度', () => {
     expect(events).toHaveBeenCalledTimes(6);
   });
 
-  test.each(slots)('$name 價格逐級增加，不能跳級或透支，已擁有的裝備可免費換回', (slot) => {
+  test('五個欄位都有五款裝備，保留前三級價格，後續逐級提高', () => {
+    const original = {
+      bike: [0, 180, 450],
+      wheels: [0, 150, 360],
+      helmet: [0, 100, 250],
+      jersey: [0, 120, 300],
+      shoes: [0, 90, 220],
+    };
+    expect(slots.map((slot) => slot.key)).toEqual(Object.keys(original));
+    for (const { key, names, cost } of slots) {
+      expect(new Set(names).size).toBe(5);
+      expect(cost).toHaveLength(5);
+      expect(cost.slice(0, 3)).toEqual(original[key]);
+      for (let i = 1; i < cost.length; i++) {
+        expect(Number.isInteger(cost[i])).toBe(true);
+        expect(cost[i]).toBeGreaterThan(cost[i - 1]);
+      }
+    }
+  });
+
+  test.each(slots)('$name 每一級都不能跳級或透支，已擁有的裝備可免費換回', (slot) => {
     const p = newProfile();
-    const [base, second, third] = slot.cost;
-    expect(base).toBe(0);
-    expect(second).toBeGreaterThan(base);
-    expect(third).toBeGreaterThan(second);
-    p.coins = second + third;
-    for (const level of [-1, 1.5, 2, 3, NaN]) expect(equip(p, slot, level)).toBe(false);
-    expect(p.coins).toBe(second + third);
-    expect(equip(p, slot, 1)).toBe(true);
-    expect(p.coins).toBe(third);
-    p.coins--;
-    expect(equip(p, slot, 2)).toBe(false);
-    expect(p.coins).toBe(third - 1);
-    expect(p.kit[slot.key]).toBe(1);
-    p.coins++;
-    expect(equip(p, slot, 2)).toBe(true);
-    for (const level of [0, 1, 2]) {
+    const budget = slot.cost.reduce((sum, cost) => sum + cost, 0);
+    p.coins = budget;
+    for (const level of [-1, 1.5, 2, 3, 4, 5, NaN]) expect(equip(p, slot, level)).toBe(false);
+    expect(p.coins).toBe(budget);
+    for (let level = 1; level <= 4; level++) {
+      const price = slot.cost[level];
+      p.coins = price - 1;
+      expect(equip(p, slot, level)).toBe(false);
+      expect(p.coins).toBe(price - 1);
+      expect(p.owned[slot.key]).toBe(level - 1);
+      expect(p.kit[slot.key]).toBe(level - 1);
+      p.coins++;
+      expect(equip(p, slot, level)).toBe(true);
+      expect(p.coins).toBe(0);
+      expect(p.owned[slot.key]).toBe(level);
+      expect(p.kit[slot.key]).toBe(level);
+    }
+    storage.getItem.mockReturnValueOnce(JSON.stringify(p));
+    expect(restore()).toEqual(p);
+    for (const level of [0, 1, 2, 3, 4]) {
       expect(equip(p, slot, level)).toBe(true);
       expect(p.kit[slot.key]).toBe(level);
-      expect(p.owned[slot.key]).toBe(2);
+      expect(p.owned[slot.key]).toBe(4);
       expect(p.coins).toBe(0);
     }
+    expect(equip(p, slot, 5)).toBe(false);
   });
 
-  test.each(slots)('$name 的升級會實際改善速度或體力', (slot) => {
-    const r = emptyRoad();
-    const upgraded = emptyRoad();
-    upgraded.p.coins = slot.cost[1];
-    equip(upgraded.p, slot, 1);
-    for (const rider of [r, upgraded]) {
-      rider.speed = 10;
-      rider.stamina = 50;
-      rider.advance(dt, slot.key === 'helmet' ? neutral : sprint);
-    }
+  test.each(slots)('$name 每次升級都會實際改善速度或體力', (slot) => {
     const stat = ['helmet', 'jersey'].includes(slot.key) ? 'stamina' : 'speed';
-    expect(upgraded[stat]).toBeGreaterThan(r[stat]);
+    let previous = 0;
+    for (let level = 0; level <= 4; level++) {
+      const r = emptyRoad();
+      r.p.kit[slot.key] = r.p.owned[slot.key] = level;
+      r.speed = 10;
+      r.stamina = 50;
+      r.advance(dt, slot.key === 'helmet' ? neutral : sprint);
+      expect(r[stat]).toBeGreaterThan(previous);
+      previous = r[stat];
+    }
   });
 
-  test('舊存檔保留裝備與靜音偏好，預設車架和車衣為森林綠', () => {
-    storage.getItem.mockReturnValueOnce(
-      JSON.stringify({
-        sound: false,
-        coins: 128,
-        kit: { bike: 1, jersey: 1 },
-        owned: { bike: 1, jersey: 2 },
-      }),
-    );
+  test('首次從京都版遷移進度，只寫入新版儲存鍵，之後優先讀取新版', () => {
+    const oldKey = 'velo-kyoto-v1';
+    const oldSave = JSON.stringify({
+      sound: false,
+      coins: 128,
+      stamps: 7,
+      best: 218,
+      rides: 2,
+      kit: { bike: 1, jersey: 1 },
+      owned: { bike: 1, jersey: 2 },
+    });
+    const data = new Map([[oldKey, oldSave]]);
+    storage.getItem.mockImplementation((key) => data.get(key) ?? null);
+    storage.setItem.mockImplementation((key, value) => data.set(key, value));
+    expect(profileKey).toBe('velo-journeys-v1');
     const p = restore();
-    expect(p.music).toBe(false);
-    expect(p.kit).toMatchObject({ bikeColor: 0, jerseyColor: 0, bike: 1, jersey: 1 });
-    expect(p.coins).toBe(128);
+    expect(storage.getItem.mock.calls).toEqual([[profileKey], [oldKey]]);
+    expect(p).toMatchObject({
+      route: 'okinawa',
+      sound: false,
+      music: false,
+      coins: 128,
+      stamps: 7,
+      best: 218,
+      rides: 2,
+      okinawaStamps: 0,
+      okinawaBest: 0,
+      okinawaRides: 0,
+      kit: { bikeColor: 0, jerseyColor: 0, bike: 1, jersey: 1 },
+      owned: { bike: 1, jersey: 2 },
+    });
+    p.route = 'kyoto';
+    p.coins = 52;
+    expect(save(p)).toBe(true);
+    expect(data.get(oldKey)).toBe(oldSave);
+    expect(JSON.parse(data.get(profileKey))).toEqual(p);
+    storage.getItem.mockClear();
+    expect(restore()).toEqual(p);
+    expect(storage.getItem.mock.calls).toEqual([[profileKey]]);
   });
 
   test('車架和車衣可分色且不隨等級改變，無效顏色會還原', () => {
@@ -433,13 +594,17 @@ describe('代幣、裝備與進度', () => {
   test('只還原有效欄位，拒絕負數、錯誤型別與尚未解鎖的裝備', () => {
     storage.getItem.mockReturnValue(
       JSON.stringify({
+        route: 'unknown',
+        okinawaBest: -40,
+        okinawaStamps: '15',
+        okinawaRides: -2,
         coins: -8,
         sound: 'off',
         auto: false,
         best: '80',
         earned: 64,
-        owned: { bike: 1, helmet: -1 },
-        kit: { bike: 2, helmet: 9, shoes: 1 },
+        owned: { bike: 1, helmet: -1, wheels: 5, jersey: 2.2 },
+        kit: { bike: 2, helmet: 9, shoes: 1, wheels: 5, jersey: 2 },
       }),
     );
     const expected = newProfile();
@@ -451,6 +616,28 @@ describe('代幣、裝備與進度', () => {
 });
 
 describe('完整路線與完騎紀錄', () => {
+  test('連續完騎沖繩及京都，代幣累計，集章和最佳時間分開記錄', () => {
+    const p = newProfile();
+    let elapsed = 0;
+    for (const route of [journeys[1], journeys[0]]) {
+      const count = p.coins;
+      p.route = route.id;
+      const r = new Ride(p, () => {});
+      expect(r.route.sights.map((s) => s.name)).toEqual(route.landmarks);
+      expect(p[route.stamps]).toBe(0);
+      expect(p[route.best]).toBe(0);
+      for (let i = 0; i < 60 * 480 && !r.finished; i++) r.advance(dt, neutral);
+      expect(r.finished).toBe(true);
+      expect(p[route.best]).toBe(r.elapsed);
+      expect(p[route.stamps]).toBe(15);
+      expect(p.coins).toBe(count + r.earned);
+      if (route.id === 'okinawa') elapsed = r.elapsed;
+    }
+    expect(p.rides).toBe(2);
+    expect(p.okinawaRides).toBe(1);
+    expect(p.okinawaBest).toBe(elapsed);
+    expect(p.okinawaStamps).toBe(15);
+  });
   test('舊進度保留伏見稻荷印章，首次通過金閣寺時只加一次 30 枚代幣', () => {
     storage.getItem.mockReturnValueOnce(JSON.stringify({ stamps: 7, coins: 94 }));
     const p = restore();
@@ -459,6 +646,7 @@ describe('完整路線與完騎紀錄', () => {
       '鴨川',
       '伏見稻荷大社',
     ]);
+    p.route = 'kyoto';
     const r = new Ride(p, jest.fn());
     r.items = [];
     r.s = 1639.99;
@@ -478,7 +666,7 @@ describe('完整路線與完騎紀錄', () => {
 
   test('一路自動踩踏可通過所有地標，獎勵、總里程與完騎時間只結算一次', () => {
     const events = [];
-    const p = newProfile();
+    const p = newProfile('kyoto');
     const r = new Ride(p, (type) => events.push(type));
     for (let i = 0; i < 60 * 480 && !r.finished; i++) r.advance(dt, neutral);
     expect(r.finished).toBe(true);

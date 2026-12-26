@@ -1,33 +1,11 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, distance, elevation, grade, sights, zoneAt, roadHeading as turn } from './ride';
+import { clamp, distance, sights, zoneAt } from './ride';
 import { createKyoto } from './kyoto';
 import { createNature } from './nature';
 
-const samples = Array.from({ length: distance + 450 }, () => new T.Vector3());
-for (let i = 1; i < samples.length; i++) {
-  const a = turn(i - 100.5);
-  samples[i].copy(samples[i - 1]).add(new T.Vector3(Math.sin(a), 0, -Math.cos(a)));
-}
-
-export function point(s: number, x = 0, y = 0, target = new T.Vector3()) {
-  const c = clamp(s + 100, 0, samples.length - 2),
-    i = Math.floor(c);
-  const p = target.lerpVectors(samples[i], samples[i + 1], c - i);
-  const a = turn(s);
-  p.x += x * Math.cos(a);
-  p.z += x * Math.sin(a);
-  p.y = elevation(s) + y;
-  return p;
-}
-
-export function place<O extends T.Object3D>(o: O, s: number, x = 0, y = 0, angle = 0, tilt = false) {
-  point(s, x, y, o.position);
-  o.rotation.set(tilt ? Math.atan(grade(s)) : 0, -turn(s), 0, 'YXZ');
-  if (angle) o.rotateY(angle);
-  return o;
-}
-
+import { paths } from './road';
+export const { point, place } = paths.kyoto;
 function randomStream(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -45,7 +23,7 @@ export function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) 
   m.wrapS = m.wrapT = T.RepeatWrapping;
   return m;
 }
-function paving(kind: 'asphalt' | 'stone' | 'river' | 'soil') {
+export function paving(kind: 'asphalt' | 'stone' | 'river' | 'soil') {
   const rand = randomStream(126);
   const road = kind === 'asphalt',
     water = kind === 'river';
@@ -118,43 +96,45 @@ function paving(kind: 'asphalt' | 'stone' | 'river' | 'soil') {
   return water ? new T.MeshStandardMaterial({ map, roughness: 0.32 }) : new T.MeshLambertMaterial({ map });
 }
 
-function ribbon(
-  root: T.Group,
-  material: T.Material,
-  start: number,
-  end: number,
-  x1: number,
-  x2: number,
-  h1: number,
-  h2 = h1,
-  repeat = 8,
-  across = 1,
-  levelWater?: number,
-) {
-  const points: number[] = [],
-    uv: number[] = [],
-    triangles: number[] = [];
-  const steps = Math.ceil((end - start) / 2);
-  for (let j = 0; j <= steps; j++) {
-    const s = start + ((end - start) * j) / steps;
-    const left = point(s, x1, h1),
-      right = point(s, x2, h2);
-    if (levelWater !== undefined) left.y = right.y = levelWater;
-    points.push(...left.toArray(), ...right.toArray());
-    uv.push(0, s / repeat, across, s / repeat);
-    const k = j * 2;
-    if (j > 0) triangles.push(k - 2, k - 1, k, k - 1, k + 1, k);
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  const o = new T.Mesh(geometry, material);
-  o.receiveShadow = true;
-  root.add(o);
+export function roadPainter({ point }: typeof paths.kyoto) {
+  return function ribbon(
+    root: T.Group,
+    material: T.Material,
+    start: number,
+    end: number,
+    x1: number,
+    x2: number,
+    h1: number,
+    h2 = h1,
+    repeat = 8,
+    across = 1,
+    levelWater?: number,
+  ) {
+    const points: number[] = [],
+      uv: number[] = [],
+      triangles: number[] = [];
+    const steps = Math.ceil((end - start) / 2);
+    for (let j = 0; j <= steps; j++) {
+      const s = start + ((end - start) * j) / steps;
+      const left = point(s, x1, h1),
+        right = point(s, x2, h2);
+      if (levelWater !== undefined) left.y = right.y = levelWater;
+      points.push(...left.toArray(), ...right.toArray());
+      uv.push(0, s / repeat, across, s / repeat);
+      const k = j * 2;
+      if (j > 0) triangles.push(k - 2, k - 1, k, k - 1, k + 1, k);
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(triangles);
+    geometry.computeVertexNormals();
+    const o = new T.Mesh(geometry, material);
+    o.receiveShadow = true;
+    root.add(o);
+  };
 }
-
+const ribbon = roadPainter(paths.kyoto);
 export function contact(size: number, length: number) {
   const map = paint(64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -203,7 +183,7 @@ function distantArchitecture(model: T.Mesh) {
   return new T.Mesh(geometry, model.material);
 }
 
-function mergeRoadSurfaces(group: T.Group) {
+export function mergeRoadSurfaces(group: T.Group) {
   const bySurface = new Map<T.Material, T.Mesh[]>();
   for (const object of group.children) {
     if (!(object instanceof T.Mesh) || !object.receiveShadow) continue;
@@ -230,7 +210,7 @@ interface Prop {
 }
 
 const pondLevel = -1.48;
-export function course(scene: T.Scene, manager: T.LoadingManager) {
+export function course(scene: T.Group, manager: T.LoadingManager) {
   const kyoto = createKyoto(),
     nature = createNature(manager),
     rand = randomStream(37);
@@ -544,31 +524,7 @@ export function course(scene: T.Scene, manager: T.LoadingManager) {
   for (let s = 2144; s < 2370; s += 4) {
     addProp(gates, 'gate', (reduced) => (reduced ? distantArchitecture(mini) : mini), s, 0, 0.115, 0, true);
   }
-  const finish = new T.Group();
-  const banner = paint(1024, 128, (c) => {
-    c.fillStyle = '#14171b';
-    c.fillRect(0, 0, 1024, 128);
-    c.fillStyle = '#fff';
-    c.font = 'italic 900 90px Arial';
-    c.textAlign = 'center';
-    c.fillText('F I N I S H', 512, 95);
-    for (let n = 0; n < 6; n++)
-      for (let k = 0; k < 4; k++)
-        if ((n + k) % 2 === 0) {
-          c.fillRect(n * 32, k * 32, 32, 32);
-          c.fillRect(1024 - (n + 1) * 32, k * 32, 32, 32);
-        }
-  });
-  const beam = new T.Mesh(new T.BoxGeometry(9.6, 1.2, 0.4), new T.MeshBasicMaterial({ map: banner }));
-  beam.position.y = 5.4;
-  finish.add(beam);
-  for (const x of [-4.55, 4.55]) {
-    const post = new T.Mesh(new T.BoxGeometry(0.5, 5, 0.4), new T.MeshStandardMaterial({ color: 0xff4f23 }));
-    post.position.set(x, 2.5, 0);
-    finish.add(post);
-  }
-  fixed.add(place(finish, distance, 0, 0, 0, true));
-  ribbon(fixed, paintWhite, distance - 0.4, distance, -4.2, 4.2, 0.011);
+  finishLine(fixed, paintWhite, paths.kyoto);
   let active = -999,
     wasLow = false;
   return (s: number, camera: T.Camera, time: number, low: boolean) => {
@@ -622,4 +578,34 @@ export function course(scene: T.Scene, manager: T.LoadingManager) {
       }
     }
   };
+}
+
+export function finishLine(fixed: T.Group, paintWhite: T.Material, path: typeof paths.kyoto) {
+  const { place } = path;
+  const ribbon = roadPainter(path);
+  const finish = new T.Group();
+  const banner = paint(1024, 128, (c) => {
+    c.fillStyle = '#14171b';
+    c.fillRect(0, 0, 1024, 128);
+    c.fillStyle = '#fff';
+    c.font = 'italic 900 90px Arial';
+    c.textAlign = 'center';
+    c.fillText('F I N I S H', 512, 95);
+    for (let n = 0; n < 6; n++)
+      for (let k = 0; k < 4; k++)
+        if ((n + k) % 2 === 0) {
+          c.fillRect(n * 32, k * 32, 32, 32);
+          c.fillRect(1024 - (n + 1) * 32, k * 32, 32, 32);
+        }
+  });
+  const beam = new T.Mesh(new T.BoxGeometry(9.6, 1.2, 0.4), new T.MeshBasicMaterial({ map: banner }));
+  beam.position.y = 5.4;
+  finish.add(beam);
+  for (const x of [-4.55, 4.55]) {
+    const post = new T.Mesh(new T.BoxGeometry(0.5, 5, 0.4), new T.MeshStandardMaterial({ color: 0xff4f23 }));
+    post.position.set(x, 2.5, 0);
+    finish.add(post);
+  }
+  fixed.add(place(finish, distance, 0, 0, 0, true));
+  ribbon(fixed, paintWhite, distance - 0.4, distance, -4.2, 4.2, 0.011);
 }

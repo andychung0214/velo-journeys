@@ -2,22 +2,50 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <title>VÉLO｜京都 3D 公路車之旅</title>
+  <title>VÉLO Journeys｜沖繩與京都 3D 公路車之旅</title>
   <base href="/">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131617">
-  <meta name="description" content="騎著公路車穿越京都，經過東山八坂塔、鴨川、金閣寺，一路衝向伏見稻荷。收集代幣升級裝備，挑戰自己的最佳成績。">
-  <link rel="canonical" href="https://andychung0214.github.io/kyoto-velo/">
-  <meta property="og:title" content="VÉLO｜京都 3D 公路車之旅">
-  <meta property="og:description" content="穿越京都四大地標，挑戰 2.4 公里的個人最佳紀錄。">
+  <meta name="description" content="在瀏覽器騎上 3D 公路車，從沖繩首里城騎向古宇利大橋，或穿越京都町家與伏見稻荷鳥居。兩條 2.4 公里賽道，收集八處地標印章與代幣，升級裝備，挑戰個人最佳成績。">
+  <link rel="canonical" href="https://andychung0214.github.io/velo-journeys/">
+  <meta property="og:site_name" content="VÉLO Journeys">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:title" content="VÉLO Journeys｜沖繩與京都 3D 公路車之旅">
+  <meta property="og:description" content="沿沖繩海岸追風，或在京都鳥居間衝線。選擇一條 2.4 公里賽道，收集地標印章，挑戰個人紀錄。">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://andychung0214.github.io/kyoto-velo/">
-  <meta property="og:image" content="https://andychung0214.github.io/kyoto-velo/kyoto.webp">
+  <meta property="og:url" content="https://andychung0214.github.io/velo-journeys/">
+  <meta property="og:image" content="https://andychung0214.github.io/velo-journeys/okinawa.webp">
+  <meta property="og:image:alt" content="身穿森林綠車衣的騎士沿沖繩海岸公路騎向白色燈塔">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="velo.svg">
-  <link rel="preload" as="image" href="kyoto.webp" media="(aspect-ratio > 4/5)" fetchpriority="high">
-  <link rel="preload" as="image" href="kyoto-portrait.webp" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
-  <style>:root{--cover:url("kyoto.webp");--journal:url("journal.webp");--pavilion:url("kinkaku.webp")}@media(max-aspect-ratio:4/5){:root{--cover:url("kyoto-portrait.webp")}}</style>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"VÉLO 京都","applicationCategory":"Game","genre":"Cycling","playMode":"SinglePlayer","gamePlatform":"Web browser","inLanguage":"zh-Hant","url":"https://andychung0214.github.io/kyoto-velo/","image":"https://andychung0214.github.io/kyoto-velo/kyoto.webp"}</script>
+  <link rel="preload" as="image" href="okinawa.webp" fetchpriority="high">
+  <style>
+    :root {
+      --cover: url('kyoto.webp');
+      --okinawa: url('okinawa.webp');
+      --journal: url('journal.webp');
+      --pavilion: url('kinkaku.webp');
+    }
+    @media (max-aspect-ratio: 4/5) {
+      :root { --cover: url('kyoto-portrait.webp'); }
+    }
+  </style>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "VÉLO Journeys",
+      "description": "在沖繩與京都兩條 2.4 公里賽道中挑戰計時騎乘，收集八處地標印章與代幣，逐級解鎖公路車和人身裝備。",
+      "applicationCategory": "GameApplication",
+      "genre": "Cycling",
+      "playMode": "https://schema.org/SinglePlayer",
+      "gamePlatform": "Web browser",
+      "inLanguage": "zh-Hant",
+      "isAccessibleForFree": true,
+      "url": "https://andychung0214.github.io/velo-journeys/",
+      "image": "https://andychung0214.github.io/velo-journeys/okinawa.webp"
+    }
+  </script>
 </head>
 <body>
   <velo-app></velo-app>

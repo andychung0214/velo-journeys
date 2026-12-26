@@ -10,12 +10,14 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
+  '.xml': 'application/xml',
+  '.txt': 'text/plain; charset=utf-8',
 };
 http
   .createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      const name = url.pathname.replace(/^\/kyoto-velo\//, '') || 'index.html';
+      const name = url.pathname.replace(/^\/velo-journeys\//, '') || 'index.html';
       const file = path.resolve(base, name);
       if (!file.startsWith(base + path.sep)) throw Error();
       const content = await readFile(file);

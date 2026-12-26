@@ -4,7 +4,10 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { TireEffects } from './tire-effects';
 import { FrameBudget, compactScreen, graphicsPlan } from './graphics';
 import { createCyclist } from './cyclist';
-import { contact, course, paint, place, point } from './course';
+import { contact, course, paint } from './course';
+import { okinawaCourse } from './okinawa';
+import { paths } from './road';
+import type { RouteId } from './ride';
 import { Ride, Kit, clamp } from './ride';
 
 function token() {
@@ -93,6 +96,11 @@ export class World {
   private player = createCyclist();
   private sun = new T.DirectionalLight(0xffe5bf, 3.28);
   private updateCourse?: ReturnType<typeof course>;
+  private courses = new Map<
+    RouteId,
+    { group: T.Group; update: ReturnType<typeof course>; ready: Promise<void> }
+  >();
+  private active?: T.Group;
   private objects = new T.Group();
   private rivals: ReturnType<typeof createCyclist>[] = [];
   private shadow = new T.Group();
@@ -199,10 +207,13 @@ export class World {
     this.camera.aspect = w / h;
     if (changed || this.renderer.getPixelRatio() !== plan.ratio)
       this.renderer.setDrawingBufferSize(w, h, plan.ratio);
-    this.track.fog = new T.Fog(0xe9dfd8, this.low ? 48 : 70, this.low ? 177 : 212);
-    this.camera.far = this.low ? 180 : 218;
+    const island = this.lastRide?.route.id === 'okinawa';
+    this.track.fog = island
+      ? new T.Fog(0xc1e4f8, this.low ? 64 : 92, this.low ? 230 : 310)
+      : new T.Fog(0xe9dfd8, this.low ? 48 : 70, this.low ? 177 : 212);
+    this.camera.far = island ? 620 : this.low ? 180 : 218;
     this.sun.castShadow = this.renderer.shadowMap.enabled = plan.shadows;
-    this.particles.setDrawRange(0, plan.particles);
+    this.particles.setDrawRange(0, island ? 0 : plan.particles);
   }
   // 桌機的邊緣平滑只需一次全螢幕處理，避免在每個像素上進行四次取樣。
   private draw(scene: T.Scene) {
@@ -240,12 +251,32 @@ export class World {
     this.tires.reset();
     this.side = 0;
     this.effort = 0;
-    if (!this.updateCourse) {
+    const id = ride.route.id,
+      island = id === 'okinawa';
+    let entry = this.courses.get(id);
+    if (!entry) {
       const manager = new T.LoadingManager();
-      this.loaded = new Promise<void>((resolve) => {
+      const ready = new Promise<void>((resolve) => {
         manager.onLoad = resolve;
       });
-      this.updateCourse = course(this.track, manager);
+      const group = new T.Group();
+      const update = (island ? okinawaCourse : course)(group, manager);
+      this.courses.set(id, (entry = { group, update, ready }));
+    }
+    if (this.active !== entry.group) {
+      this.active?.removeFromParent();
+      this.track.add((this.active = entry.group));
+      this.loaded = entry.ready;
+      this.updateCourse = entry.update;
+      this.prepared = undefined;
+      this.quality = -1;
+      this.tires.point = paths[id].point;
+      this.track.background = new T.Color(island ? 0xc1e4f8 : 0xf5ddc1);
+      this.sun.color.setHex(island ? 0xfff4da : 0xffe5bf);
+      if (island) this.lightOffset.set(-32, 50, 24);
+      else this.lightOffset.set(-30, 28, -36);
+    }
+    if (!this.coins.length) {
       const tokenModel = token(),
         coneModel = cone();
       // 畫面中最多同時出現三組代幣和兩排路錐，沿途重用相同模型。
@@ -267,6 +298,7 @@ export class World {
   render(r: Ride, dt: number) {
     if (r !== this.lastRide) this.setup(r);
     this.size(r.p.quality, dt);
+    const { point, place } = paths[r.route.id];
     const s = r.s,
       x = r.x,
       time = r.elapsed,
@@ -274,13 +306,13 @@ export class World {
     this.effort += ((r.sprinting ? 1 : 0) - this.effort) * (1 - Math.exp(-dt * 6));
     this.side += (r.vx - this.side) * (1 - Math.exp(-dt * 8));
     this.player.animate(r.crank, r.wheel, this.effort, r);
-    const yaw = this.side * 0.041 + r.slide * 0.55;
+    const yaw = this.side * 0.041 + r.slide * 0.68;
     const body = place(this.player.root, s, x, 0.008 + r.airHeight, -yaw, true);
     body.visible = mode !== 2;
-    body.rotateZ(-r.lean * 0.43 + Math.cos(r.crank) * 0.085 * r.stand);
+    body.rotateZ(-r.lean * 0.43 + Math.cos(r.crank) * 0.149 * r.stand);
     // 以後軸為支點抬起前輪，維持後輪接地。
     const lift = r.wheelie * r.wheelie * (3 - 2 * r.wheelie);
-    const pitch = lift * (0.54 + 0.023 * Math.sin(time * 5.2));
+    const pitch = r.wheelieAngle;
     body.translateY(0.34 * (1 - Math.cos(pitch)) + 0.5 * Math.sin(pitch));
     body.translateZ(0.5 * (1 - Math.cos(pitch)) - 0.34 * Math.sin(pitch));
     body.rotateX(pitch + r.jumpPitch);
@@ -293,15 +325,21 @@ export class World {
     const portrait = cam.aspect < 1;
     // 直向觸控介面有兩排按鈕，保留後輪下方的空間。
     const clearance = portrait && mode !== 2 ? clamp((940 - this.h) / 360, 0, 1) : 0;
-    cam.fov = (mode === 2 ? 70 : mode === 1 ? 51 : 55) + this.effort * 6 + (portrait ? 9 : 0);
-    const back = mode === 2 ? -0.39 : (mode === 1 ? 6.25 : 4.05) + (portrait ? 0.46 + 0.52 * clearance : 0);
+    cam.fov =
+      (mode === 2 ? 70 : mode === 1 ? 51 : 55) +
+      this.effort * 7 +
+      r.tuck * 5 +
+      r.stand * 1.2 +
+      (portrait ? 9 : 0);
+    const back = mode === 2 ? -0.39 : (mode === 1 ? 6.25 : 4.18) + (portrait ? 0.46 + 0.52 * clearance : 0);
     const h = mode === 2 ? 1.47 : mode === 1 ? 2.74 : 1.89;
     const offset = mode === 0 && !portrait ? 0.38 : 0;
-    const swing = mode === 2 ? 0 : (portrait ? 0.78 : 1.18) * lift;
+    const swing =
+      mode === 2 ? 0 : (portrait ? 0.88 : 1.37) * lift + (portrait ? 0.32 : 0.63) * r.stand + 0.35 * r.air;
     const height =
       mode === 2
-        ? r.airHeight + 0.33 * lift - 0.22 * r.tuck - 0.12 * r.crouch + 0.045 * r.stand
-        : 0.18 * r.airHeight + 0.16 * lift;
+        ? r.airHeight + 0.33 * lift - 0.22 * r.tuck - 0.12 * r.crouch + 0.145 * r.stand
+        : 0.18 * r.airHeight + 0.16 * lift - 0.13 * r.tuck + 0.09 * r.stand;
     cam.position.copy(
       point(
         s - back,

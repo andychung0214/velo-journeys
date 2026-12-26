@@ -7,8 +7,8 @@ const skin = 0xc48562,
   skinShade = 0xa76747,
   graphite = 0x20232b,
   black = 0x14161c;
-const gear = [0xf6f5ec, 0x1984db, 0x292b32];
-const stripes = [0xfdf9ea, 0x89e4ff, 0xffcc6a];
+const gear = [0xf6f5ec, 0x1984db, 0x292b32, 0xfa4829, 0x182731];
+const stripes = [0xfdf9ea, 0x89e4ff, 0xffcc6a, 0xfff1da, 0x74ffdb];
 const group = (parent: T.Group) => {
   const node = new T.Group();
   parent.add(node);
@@ -21,7 +21,7 @@ function drawJersey(canvas: HTMLCanvasElement, tier: number, index: number) {
   g.setTransform(scale, 0, 0, scale, 0, 0);
   const primary = paintColors[index].hex;
   const shadow = ['#072f27', '#530d25', '#10294b', '#d99009'][index];
-  const accent = index === 3 ? '#18212d' : ['#fffaf2', '#beefff', '#ffcf7a'][tier];
+  const accent = index === 3 ? '#18212d' : ['#fffaf2', '#beefff', '#ffcf7a', '#fff1da', '#74ffdb'][tier];
   const base = g.createLinearGradient(0, 0, 0, 512);
   base.addColorStop(0, primary);
   base.addColorStop(0.53, primary);
@@ -98,7 +98,7 @@ function drawJersey(canvas: HTMLCanvasElement, tier: number, index: number) {
   g.fillRect(353, 350, 318, 3);
   g.fillRect(465, 458, 94, 6);
   g.fillRect(0, 492, 1024, 6);
-  if (tier > 0) {
+  if (tier === 1 || tier === 2) {
     for (const side of sides) {
       g.save();
       g.translate(512, 0);
@@ -122,6 +122,47 @@ function drawJersey(canvas: HTMLCanvasElement, tier: number, index: number) {
     g.font = 'italic bold 28px Arial, sans-serif';
     g.textAlign = 'center';
     g.fillText('R A C I N G', 512, 401);
+    g.fillStyle = accent;
+  }
+  if (tier === 3) {
+    // 從左側腰袋斜向右肩的雙色隊帶。
+    g.save();
+    g.translate(512, 300);
+    g.rotate(-0.32);
+    g.fillStyle = '#fa4829';
+    g.fillRect(-228, -15, 456, 66);
+    g.fillStyle = '#fff1da';
+    g.fillRect(-228, -28, 456, 10);
+    g.fillRect(-228, -10, 456, 37);
+    g.fillStyle = '#171b22';
+    g.font = 'italic 900 22px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('V É L O    •    C O R S A', 0, 16);
+    g.restore();
+  } else if (tier === 4) {
+    // 山稜剪影延伸至三個背袋。
+    for (let layer = 0; layer < 2; layer++) {
+      g.fillStyle = layer === 0 ? '#74ffdb' : '#14222e';
+      g.beginPath();
+      g.moveTo(337, 477);
+      const peaks = [
+        [337, 366],
+        [402, 284],
+        [446, 326],
+        [525, 246],
+        [599, 331],
+        [631, 305],
+        [687, 373],
+      ];
+      for (const [x, y] of peaks) g.lineTo(x, y + layer * 23);
+      g.lineTo(687, 477);
+      g.fill();
+    }
+    g.fillStyle = '#74ffdb';
+    g.font = 'italic 900 24px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('S U M M I T', 512, 416);
+    g.fillRect(337, 462, 350, 7);
     g.fillStyle = accent;
   }
   g.textAlign = 'center';
@@ -314,7 +355,7 @@ function arm(
     ],
     stripes[tier],
   );
-  for (let band = 0; band < tier; band++) {
+  for (let band = 0; band < Math.min(tier, 2); band++) {
     const y = 0.104 + band * 0.016;
     upper.shape(
       [0, 0, 0],
@@ -323,6 +364,26 @@ function arm(
         [y + 0.007, 0.052, 0.066, -0.001],
       ],
       stripes[tier],
+    );
+  }
+  if (tier >= 3) {
+    upper.shape(
+      [0, 0, 0],
+      [
+        [0.128, 0.052, 0.066],
+        [0.176, 0.056, 0.072, 0.002],
+      ],
+      tier === 3 ? gear[3] : gear[4],
+      18,
+    );
+    upper.shape(
+      [0, 0, 0],
+      [
+        [0.154, 0.056, 0.073],
+        [0.166, 0.057, 0.074, 0.001],
+      ],
+      stripes[tier],
+      18,
     );
   }
   lower.shape(
@@ -446,20 +507,22 @@ function headAndHelmet(body: T.Group, cloth: T.Material, shell: T.Material, tier
     );
     cap.rod([side * 0.079, 0.013, -0.045], [side * 0.084, 0.018, 0.026], 0.004, black);
   }
-  // 一體式曲面風鏡，海藍色鏡片朝天空的一側較亮
+  // 一體式曲面風鏡，朝天空的一側較亮。
   const visor = (u: number, t: number) => {
-    const a = (1 - u * 2) * 1.185;
+    const a = (1 - u * 2) * (tier === 4 ? 1.36 : 1.185);
     const bridge = Math.max(0, 1 - Math.abs(a) * 3.4);
     return V(
-      0.091 * Math.sin(a),
-      0.019 - (1 - t) * (0.052 - 0.026 * Math.pow(a / 1.185, 6) - 0.027 * bridge),
-      -0.112 * Math.cos(a) + 0.005 * (1 - t),
+      (tier === 4 ? 0.099 : 0.091) * Math.sin(a),
+      0.019 - (1 - t) * ((tier === 4 ? 0.067 : 0.052) - 0.026 * Math.pow(1 - u * 2, 6) - 0.027 * bridge),
+      (tier === 4 ? -0.126 : -0.112) * Math.cos(a) + 0.005 * (1 - t),
     );
   };
   cap.grid(
     36,
     6,
-    [0x151c2f, 0x1e3759, 0x202b40, 0x3274a2, 0x60a4c4, 0x266197],
+    tier === 4
+      ? [0x071b24, 0x0a4353, 0x0a666e, 0x1eafaf, 0x9ffde5, 0x1f717b]
+      : [0x151c2f, 0x1e3759, 0x202b40, 0x3274a2, 0x60a4c4, 0x266197],
     (u, j) => visor(u, j / 5),
     false,
   );
@@ -486,7 +549,7 @@ function headAndHelmet(body: T.Group, cloth: T.Material, shell: T.Material, tier
     return k * (0.326 - 0.032 * Math.cos(a * 2)) + Math.sign(k) * 0.075 * Math.max(0, Math.abs(k) - 1);
   };
   const vent = (a: number, k: number) => {
-    if (Math.abs(k) > 3) return 0;
+    if (Math.abs(k) > 3 || tier === 4 || (tier === 3 && Math.abs(k) > 1.6)) return 0;
     const fraction = Math.max(0, Math.sin(1.21 * a - 0.18 - Math.abs(k) * 0.07));
     return 0.051 * Math.pow(fraction, 0.4);
   };
@@ -517,10 +580,45 @@ function headAndHelmet(body: T.Group, cloth: T.Material, shell: T.Material, tier
     36,
   );
   if (tier > 0) {
-    cap.grid(4, 28, stripes[tier], (u, j) => contour(0.21 + (j / 27) * 2.7, (0.5 - u) * 0.062, 1.02), false);
+    const width = tier === 3 ? 0.23 : 0.062;
+    cap.grid(4, 28, stripes[tier], (u, j) => contour(0.21 + (j / 27) * 2.7, (0.5 - u) * width, 1.02), false);
   }
-  cap.oval([0, 0.022, 0.161], [0.036, 0.013, 0.008], graphite, 12);
-  cap.oval([0, 0.021, 0.168], [0.022, 0.006, 0.004], tier === 2 ? stripes[2] : 0xe02a13);
+  const tail = tier === 4 ? 0.242 : tier === 3 ? 0.19 : 0.161;
+  if (tier >= 3) {
+    cap.lengthwise(
+      [0, 0, 0],
+      [
+        [0.047, 0.084, 0.038, -0.069],
+        [0.093, 0.093, 0.056, -0.071],
+        [0.136, 0.076, 0.042, -0.056],
+        [tail - 0.024, 0.052, 0.025, -0.039],
+        [tail, 0.033, 0.012, -0.028],
+        [tail + 0.002, 0, 0, -0.028],
+      ],
+      gear[tier],
+      18,
+    );
+    for (const side of sides) {
+      cap.bend(
+        [
+          [side * 0.101, 0.045, 0.003],
+          [side * 0.092, 0.066, 0.077],
+          [side * 0.078, 0.054, 0.132],
+          [side * 0.031, 0.032, tail],
+        ],
+        0.005,
+        stripes[tier],
+        14,
+        6,
+      );
+      if (tier === 4) {
+        cap.oval([side * 0.085, 0.016, 0.036], [0.017, 0.05, 0.078], gear[tier], 14);
+        cap.oval([side * 0.101, 0.018, 0.032], [0.003, 0.008, 0.034], stripes[tier], 10);
+      }
+    }
+  }
+  cap.oval([0, 0.022, tail], [0.036, 0.013, 0.008], graphite, 12);
+  cap.oval([0, 0.021, tail + 0.007], [0.022, 0.006, 0.004], tier >= 2 ? stripes[tier] : 0xe02a13);
   cap.mesh(head, shell);
   return head;
 }
@@ -682,7 +780,7 @@ function leg(
     ],
     black,
   );
-  for (let j = 0; j < 2 && !rival; j++) {
+  for (let j = 0; j < 2 && !rival && kit.shoes < 3; j++) {
     const z = 0.016 + 0.037 * j;
     shoe.bend(
       [
@@ -697,7 +795,53 @@ function leg(
     );
     shoe.disc([side * 0.033, 0.075 + j * 0.013, z], 0.015, 0.011, black, 10);
   }
-  shoe.oval([0, 0.064, 0.174], [0.027, 0.013, 0.006], kit.shoes === 2 ? stripes[2] : graphite);
+  if (kit.shoes === 3) {
+    shoe.lengthwise(
+      [0, 0, 0],
+      [
+        [0.002, 0.051, 0.036, -0.052],
+        [0.041, 0.051, 0.04, -0.058],
+        [0.046, 0.046, 0.035, -0.058],
+      ],
+      stripes[3],
+      16,
+    );
+    shoe.disc([side * 0.045, 0.073, 0.026], 0.011, 0.014, graphite, 14);
+  } else if (kit.shoes === 4) {
+    // 鞋套的高筒連到小腿，腳踝轉動時不會脫節。
+    lower.shape(
+      [0, 0, 0],
+      [
+        [-0.044, 0.039, 0.047],
+        [0.002, 0.041, 0.049],
+        [0.053, 0.036, 0.043, 0.003],
+        [0.117, 0.038, 0.046, 0.005],
+        [0.142, 0.043, 0.05, 0.006],
+      ],
+      gear[4],
+      18,
+    );
+    lower.shape(
+      [0, 0, 0],
+      [
+        [0.109, 0.039, 0.047, 0.005],
+        [0.128, 0.042, 0.05, 0.006],
+      ],
+      stripes[4],
+      18,
+    );
+    shoe.lengthwise(
+      [0, 0, 0],
+      [
+        [-0.085, 0.038, 0.018, -0.041],
+        [-0.055, 0.046, 0.027, -0.045],
+        [-0.041, 0.048, 0.028, -0.046],
+      ],
+      stripes[4],
+      16,
+    );
+  }
+  shoe.oval([0, 0.064, 0.174], [0.027, 0.013, 0.006], kit.shoes >= 2 ? stripes[kit.shoes] : graphite);
   if (kit.shoes > 0) {
     shoe.bend(
       [
@@ -717,6 +861,7 @@ function leg(
     upper: upper.mesh(root, cloth),
     lower: shin,
     foot: shoe.mesh(root, shell),
+    ankle: new T.Vector3(),
     flex: flexJoint(shin, 0.43, 0.084),
   };
 }
@@ -743,25 +888,18 @@ function articulate(
   const dx = endX - x,
     dy = endY - y,
     dz = endZ - z;
-  const plane = Math.hypot(dy, dz);
-  const distance = Math.hypot(dx, plane);
+  // 上下肢共用同一個彎曲平面，側向搖車時皮膚接縫也會跟著旋轉。
+  const plane = Math.hypot(dx, dy);
+  const tilt = -Math.atan2(dx, dy);
+  const distance = Math.hypot(plane, dz);
   const along = (distance * distance + a * a - b * b) / (2 * distance);
   const offset = Math.sqrt(Math.max(0, a * a - along * along)) * direction;
-  const jointX = x + (along * dx) / distance;
-  const jointY = y + (along * dy) / distance + (offset * dz) / plane;
-  const jointZ = z + (along * dz) / distance - (offset * dy) / plane;
+  const rise = (along * plane + offset * dz) / distance;
+  const reach = (along * dz - offset * plane) / distance;
   lower.position.set(x, y, z);
-  lower.rotation.set(
-    Math.atan2(jointZ - z, jointY - y),
-    0,
-    -Math.atan2(jointX - x, Math.hypot(jointY - y, jointZ - z)),
-  );
-  upper.position.set(jointX, jointY, jointZ);
-  upper.rotation.set(
-    Math.atan2(endZ - jointZ, endY - jointY),
-    0,
-    -Math.atan2(endX - jointX, Math.hypot(endY - jointY, endZ - jointZ)),
-  );
+  lower.rotation.set(Math.atan2(reach, rise), 0, tilt, 'ZXY');
+  upper.position.set(x + (rise * dx) / plane, y + (rise * dy) / plane, z + reach);
+  upper.rotation.set(Math.atan2(dz - reach, plane - rise), 0, tilt, 'ZXY');
   lower.scale.y = upper.scale.y = Math.max(1, distance / (a + b));
 }
 
@@ -783,28 +921,60 @@ function assemble(root: T.Group, kit: Required<Kit>, rival: boolean) {
 
   const shoulder = new T.Vector3(),
     wrist = new T.Vector3();
+  const mix = T.MathUtils.lerp;
   const pose = (angle: number, roll: number, sprint: number, posture?: Posture) => {
     const { wheelie = 0, slide = 0, crouch = 0, stand = 0, tuck = 0, lean: bank = 0, air = 0 } = posture ?? {};
-    steer(0.23 * slide - 0.06 * bank);
     wheels[0].rotation.x = -roll;
     wheels[1].rotation.x = -(posture?.rearWheel ?? roll);
     crankset.rotation.x = -angle;
     const c = Math.cos(angle),
       s = Math.sin(angle);
-    const hipX = 0.025 * bank + 0.028 * slide + stand * 0.031 * c;
-    const hipY =
-      1.045 + 0.033 * sprint + (0.003 + sprint * 0.006) * c * c + 0.065 * stand - 0.055 * crouch + 0.05 * air;
-    const hipZ = 0.237 - 0.048 * sprint - 0.092 * stand + 0.035 * wheelie - 0.045 * crouch - 0.044 * air;
-    const lean =
-      -0.975 - 0.135 * sprint - 0.1 * stand - 0.32 * tuck - 0.2 * crouch - 0.24 * air + 0.05 * wheelie;
+    const drive = 0.8 * c - 0.6 * s;
+    const rising = stand * (1 - wheelie) * (1 - air) * (1 - crouch);
+    steer(0.23 * slide - 0.06 * bank + 0.032 * wheelie * s + 0.019 * rising * drive);
+
+    // 離座時把重心推到曲柄上方，左右交替踩踏時髖部與肩膀反向擺動。
+    const hipX = 0.023 * bank + 0.018 * slide + rising * 0.057 * drive;
+    let hipY = mix(1.045 + 0.033 * sprint + (0.003 + sprint * 0.006) * c * c, 1.114 + 0.036 * s * s, rising);
+    let hipZ = mix(0.237 - 0.048 * sprint, 0.081 + 0.01 * c * c, rising);
+    let lean = mix(-0.975 - 0.135 * sprint, -1.063 - 0.084 * sprint + 0.015 * c * s, rising);
+
+    // 低趴時手肘收折，翹孤輪則向後坐並壓低視線。切換動作採漸變避免累加過度。
+    hipY = mix(mix(hipY, 1.049, tuck), 1.056, wheelie);
+    hipZ = mix(mix(hipZ, 0.202, tuck), 0.329, wheelie);
+    lean = mix(mix(lean, -1.404, tuck), -1.046, wheelie);
+    hipY = mix(mix(hipY, 1.02, crouch), 1.09, air);
+    hipZ = mix(mix(hipZ, 0.116, crouch), 0.128, air);
+    lean = mix(mix(lean, -1.22, crouch), -1.235, air) - 0.04 * Math.abs(slide);
+
+    // 先鎖定腳踏位置，再以兩腳可達的最低上限限制髖高，避免抽車時膝蓋過伸。
+    for (const { side, foot, ankle } of legs) {
+      const y = pedalY - crank * side * c,
+        z = pedalZ + crank * side * s;
+      const pitch = -0.16 - side * 0.115 * c - side * 0.09 * s - 0.14 * rising - 0.08 * wheelie;
+      foot.position.set(side * 0.103, y, z);
+      foot.rotation.x = pitch;
+      ankle.set(
+        side * 0.098,
+        y + 0.099 * Math.cos(pitch) - 0.12 * Math.sin(pitch),
+        z + 0.099 * Math.sin(pitch) + 0.12 * Math.cos(pitch),
+      );
+      const depth = ankle.z - hipZ;
+      hipY = Math.min(hipY, ankle.y + Math.sqrt(0.872 ** 2 - hipX * hipX - depth * depth));
+    }
+    const sway = mix((0.016 + sprint * 0.067) * c, 0.183 * drive, rising);
     body.position.set(hipX, hipY, hipZ);
     body.rotation.set(
       lean,
-      -0.035 * s - 0.1 * slide,
-      (0.016 + sprint * 0.067 + stand * 0.063) * c + slide * 0.12,
+      -0.035 * s - 0.1 * slide - 0.051 * rising * s,
+      sway * (1 - 0.72 * tuck) + slide * 0.16 - bank * 0.048,
       'XZY',
     );
-    head.rotation.set(-lean - 0.16 - sprint * 0.06 - wheelie * 0.42 - tuck * 0.17, 0.029 * s - 0.12 * slide, 0);
+    head.rotation.set(
+      -lean - 0.16 - sprint * 0.06 - wheelie * 0.49 - tuck * 0.18,
+      0.029 * s - 0.12 * slide - 0.06 * bank,
+      -0.055 * rising * drive,
+    );
     for (const { side, upper, lower, flex } of arms) {
       shoulder
         .set(side * 0.187, 0.544, 0)
@@ -814,15 +984,8 @@ function assemble(root: T.Group, kit: Required<Kit>, rival: boolean) {
       articulate(lower, upper, wrist.x, wrist.y, wrist.z, shoulder.x, shoulder.y, shoulder.z, 0.274, 0.304, -1);
       flex(upper.rotation.x - lower.rotation.x);
     }
-    for (const { side, upper, lower, foot, flex } of legs) {
-      const y = pedalY - crank * side * c,
-        z = pedalZ + crank * side * s;
-      const pitch = -0.16 - side * 0.115 * c - side * 0.09 * s;
-      foot.position.set(side * 0.103, y, z);
-      foot.rotation.x = pitch;
-      const ankleY = y + 0.099 * Math.cos(pitch) - 0.12 * Math.sin(pitch);
-      const ankleZ = z + 0.099 * Math.sin(pitch) + 0.12 * Math.cos(pitch);
-      articulate(lower, upper, side * 0.098, ankleY, ankleZ, hipX + side * 0.098, hipY, hipZ, 0.43, 0.45, 1);
+    for (const { side, upper, lower, ankle, flex } of legs) {
+      articulate(lower, upper, ankle.x, ankle.y, ankle.z, hipX + side * 0.098, hipY, hipZ, 0.43, 0.45, 1);
       flex(upper.rotation.x - lower.rotation.x);
     }
   };
@@ -856,10 +1019,20 @@ export function createCyclist({ rival = false, kit }: { rival?: boolean; kit?: K
   const normalize = (k: Kit): Required<Kit> => {
     const fallback = rival ? (k.jersey === 1 ? 2 : 1) : 0;
     const finish = (n?: number) => (n !== undefined && finishes[n] !== undefined ? n : fallback);
-    return { ...k, bikeColor: finish(k.bikeColor), jerseyColor: finish(k.jerseyColor) };
+    const level = (n: number) => (Number.isInteger(n) && n >= 0 && n < gear.length ? n : 0);
+    return {
+      bike: level(k.bike),
+      wheels: level(k.wheels),
+      jersey: level(k.jersey),
+      helmet: level(k.helmet),
+      shoes: level(k.shoes),
+      bikeColor: finish(k.bikeColor),
+      jerseyColor: finish(k.jerseyColor),
+    };
   };
   let equipped = normalize(kit ?? { bike: 0, wheels: 0, jersey: 0, helmet: 0, shoes: 0 });
   let model = assemble(root, equipped, rival);
+  let posture: Posture | undefined;
   let angle = 0.8,
     roll = 0,
     effort = 0;
@@ -878,17 +1051,18 @@ export function createCyclist({ rival = false, kit }: { rival?: boolean; kit?: K
       if (changed) {
         clearModel(root);
         model = assemble(root, next, rival);
-        model.pose(angle, roll, effort);
+        model.pose(angle, roll, effort, posture);
       } else {
         if (equipped.bikeColor !== next.bikeColor) model.repaintFrame(next.bikeColor);
         if (equipped.jerseyColor !== next.jerseyColor) model.repaintJersey(next.jerseyColor);
       }
       equipped = next;
     },
-    animate(crankRadians: number, wheelRadians: number, sprint: number, posture?: Posture) {
+    animate(crankRadians: number, wheelRadians: number, sprint: number, nextPosture?: Posture) {
       angle = crankRadians;
       roll = wheelRadians;
       effort = sprint;
+      posture = nextPosture;
       model.pose(angle, roll, effort, posture);
     },
     dispose() {

@@ -11,9 +11,9 @@ import {
   restore,
   save,
   equip,
-  sights,
+  routes,
+  RouteId,
   clock,
-  climb,
   distance,
   profileKey,
   medal,
@@ -40,11 +40,29 @@ export class App {
   techniques = techniques;
   private hopQueued = false;
   paintColors = paintColors;
-  sights = sights;
+  destinations = Object.values(routes);
+  get route() {
+    return this.inGame ? this.ride.route : routes[this.p.route];
+  }
+  get island() {
+    return this.route.id === 'okinawa';
+  }
+  get sights() {
+    return this.route.sights;
+  }
+  get best() {
+    return this.p[this.route.best];
+  }
+  choose(id: RouteId) {
+    this.p.route = id;
+    this.store();
+  }
   medals = medals;
   medal = medal;
   distance = distance;
-  climb = climb;
+  get climb() {
+    return this.route.climb;
+  }
   clock = clock;
   colors = ['#ff5029', '#18815f', '#bd3256', '#277bb6'];
   themes = ['朱橙', '森林綠', '酒紅色', '倫敦藍'];
@@ -84,10 +102,10 @@ export class App {
     return this.slot.cost[this.level];
   }
   get stampCount() {
-    return sights.filter((_, i) => this.visited(i)).length;
+    return this.sights.filter((_, i) => this.visited(i)).length;
   }
   visited(i: number) {
-    return !!(this.p.stamps & sights[i].stamp);
+    return !!(this.p[this.route.stamps] & this.sights[i].stamp);
   }
   constructor() {
     this.sound.enable(this.p.sound);
@@ -139,7 +157,9 @@ export class App {
   }
   @HostListener('window:storage', ['$event']) sync(e: StorageEvent) {
     if (e.key !== profileKey) return;
-    Object.assign(this.p, restore());
+    const incoming = restore();
+    if (this.page !== 'menu' || this.panel) incoming.route = this.p.route;
+    Object.assign(this.p, incoming);
     this.sound.enable(this.p.sound);
     this.sound.music(this.p.music, this.page);
     if (this.page === 'garage') this.select(this.slot);

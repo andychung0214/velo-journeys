@@ -38,13 +38,54 @@ export const sights = [
     caption: '保留最後一段體力，在朱紅鳥居下全力衝線。',
   },
 ];
+export type RouteId = 'kyoto' | 'okinawa';
+export const bridgeStart = 1780,
+  bridgeEnd = 2260;
+export const islandSights: typeof sights = [
+  {
+    name: '首里城',
+    section: '首里',
+    start: 0,
+    at: 145,
+    stamp: 1,
+    art: 0,
+    caption: '從紅瓦街道爬上高地，沿著石牆看見朱紅正殿。',
+  },
+  {
+    name: '殘波岬燈塔',
+    section: '殘波岬',
+    start: 490,
+    at: 740,
+    stamp: 2,
+    art: 1,
+    caption: '順著海岸彎道迎風騎行，白色燈塔從棕櫚間升起。',
+  },
+  {
+    name: '萬座毛',
+    section: '萬座毛',
+    start: 1030,
+    at: 1320,
+    stamp: 4,
+    art: 2,
+    caption: '抬頭看向右方，海浪切出象鼻形的珊瑚礁岩。',
+  },
+  {
+    name: '古宇利大橋',
+    section: '古宇利',
+    start: bridgeStart,
+    at: 2040,
+    stamp: 8,
+    art: 3,
+    caption: '駛上跨海長橋，穿過淺灘與深藍海面，全力衝向終點。',
+  },
+];
 export const slots = [
   {
     key: 'bike',
     name: '公路車',
     icon: 'bike',
-    names: ['耐力碳纖', '破風碳纖', '競速碳纖'],
-    cost: [0, 180, 450],
+    names: ['耐力碳纖', '破風碳纖', '競速碳纖', '峰頂輕量', '疾風整流'],
+    cost: [0, 180, 450, 760, 1160],
     bonus: '踩踏功率',
     unit: '%',
     value: 6,
@@ -53,8 +94,8 @@ export const slots = [
     key: 'wheels',
     name: '輪組',
     icon: 'wheel',
-    names: ['輕量 35', '破風 55', '競速 78'],
-    cost: [0, 150, 360],
+    names: ['輕量 35', '破風 55', '競速 78', '烈焰五刀', '極速碟輪'],
+    cost: [0, 150, 360, 620, 980],
     bonus: '風阻降低',
     unit: '%',
     value: 6,
@@ -63,8 +104,8 @@ export const slots = [
     key: 'helmet',
     name: '安全帽',
     icon: 'helmet',
-    names: ['霧白', '深海藍', '曜黑金'],
-    cost: [0, 100, 250],
+    names: ['霧白', '深海藍', '曜黑金', '日曜短尾', '風鏡長尾'],
+    cost: [0, 100, 250, 460, 750],
     bonus: '體力恢復',
     unit: '%',
     value: 15,
@@ -73,8 +114,8 @@ export const slots = [
     key: 'jersey',
     name: '車衣',
     icon: 'shirt',
-    names: ['經典剪裁', '透氣輕量', '競賽貼合'],
-    cost: [0, 120, 300],
+    names: ['經典剪裁', '透氣輕量', '競賽貼合', '斜紋競技', '山稜職業'],
+    cost: [0, 120, 300, 520, 840],
     bonus: '衝刺續航',
     unit: '%',
     value: 12,
@@ -83,8 +124,8 @@ export const slots = [
     key: 'shoes',
     name: '車鞋',
     icon: 'shoe',
-    names: ['雪白', '靛藍', '黑金'],
-    cost: [0, 90, 220],
+    names: ['雪白', '靛藍', '黑金', '朱橙搭帶', '石墨高筒'],
+    cost: [0, 90, 220, 400, 680],
     bonus: '衝刺功率',
     unit: '%',
     value: 10,
@@ -108,7 +149,11 @@ export const newKit = (): Kit => ({
   jerseyColor: 0,
 });
 export type Profile = ReturnType<typeof newProfile>;
-export const newProfile = () => ({
+export const newProfile = (route: RouteId = 'okinawa') => ({
+  route,
+  okinawaBest: 0,
+  okinawaStamps: 0,
+  okinawaRides: 0,
   coins: 0,
   kit: newKit(),
   owned: newKit(),
@@ -125,14 +170,21 @@ export const newProfile = () => ({
   color: 0,
   quality: 0,
 });
-export const profileKey = 'velo-kyoto-v1';
+export const profileKey = 'velo-journeys-v1';
 export function restore(): Profile {
   const p = newProfile();
   try {
-    const saved = JSON.parse(localStorage.getItem(profileKey) ?? 'null');
+    // 同一個 Pages 網域首次開啟時沿用京都版紀錄，後續只寫入新鍵。
+    const saved = JSON.parse(
+      localStorage.getItem(profileKey) ?? localStorage.getItem('velo-kyoto-v1') ?? 'null',
+    );
+    if (saved?.route === 'kyoto') p.route = 'kyoto';
     if (!saved) return p;
     for (const k of [
       'rides',
+      'okinawaBest',
+      'okinawaStamps',
+      'okinawaRides',
       'meters',
       'best',
       'maxSpeed',
@@ -154,9 +206,11 @@ export function restore(): Profile {
       const selected = saved.kit?.[k];
       if (Number.isInteger(selected) && selected >= 0 && selected < paintColors.length) p.kit[k] = selected;
     }
-    for (const { key: k } of slots) {
-      if ([0, 1, 2].includes(saved.owned?.[k])) p.owned[k] = saved.owned[k];
-      if ([0, 1, 2].includes(saved.kit?.[k]) && saved.kit[k] <= p.owned[k]) p.kit[k] = saved.kit[k];
+    for (const { key: k, cost } of slots) {
+      const highest = saved.owned?.[k],
+        equipped = saved.kit?.[k];
+      if (Number.isInteger(highest) && highest >= 0 && highest < cost.length) p.owned[k] = highest;
+      if (Number.isInteger(equipped) && equipped >= 0 && equipped <= p.owned[k]) p.kit[k] = equipped;
     }
   } catch {
     /* 無法讀取本機進度時仍可遊玩。 */
@@ -172,7 +226,8 @@ export function save(p: Profile) {
   }
 }
 export function equip(p: Profile, slot: Slot, level: number) {
-  if (!Number.isInteger(level) || level < 0 || level > 2 || level > p.owned[slot.key] + 1) return false;
+  if (!Number.isInteger(level) || level < 0 || level >= slot.cost.length || level > p.owned[slot.key] + 1)
+    return false;
   if (p.owned[slot.key] < level) {
     const price = slot.cost[level];
     if (p.coins < price) return false;
@@ -237,11 +292,96 @@ export const techniques = [
     icon: 'wheelie',
     help: '時速達 4 公里後按住抬起前輪。持續消耗體力，放開或煞車落地。',
   },
-  { code: 'KeyF', key: 'F', label: '抽車', icon: 'stand', help: '按住離座踩踏，增加上坡和起步的推力。' },
+  {
+    code: 'KeyF',
+    key: 'F',
+    label: '抽車',
+    icon: 'stand',
+    help: '按住離座踩踏，坡度越陡加成越高。畫面顯示額外瓦數，每秒消耗 6 點體力。',
+  },
   { code: 'KeyV', key: 'V', label: '低趴', icon: 'tuck', help: '按住收身滑行，降低風阻、恢復體力，適合下坡。' },
 ] as const;
 export const roadHeading = (s: number) =>
   0.295 * Math.cos(s / 55) + 0.14 * Math.sin(s / 32) + 0.06 * Math.cos(s / 21);
+// 以平滑曲線連接海拔和路線切線，讓鏡頭、碰撞與踩踏使用同一條道路。
+function interpolate(stops: readonly number[][], s: number) {
+  for (let i = 1; i < stops.length; i++) {
+    const [end, b] = stops[i];
+    if (s > end) continue;
+    const [start, a] = stops[i - 1];
+    const t = clamp((s - start) / (end - start), 0, 1);
+    return a + (b - a) * t * t * (3 - 2 * t);
+  }
+  return stops[stops.length - 1][1];
+}
+const islandAltitudes = [
+  [-45, 16],
+  [195, 30],
+  [490, 12],
+  [735, 19],
+  [880, 10],
+  [1100, 26],
+  [1390, 7],
+  [1800, 7],
+  [2090, 13],
+  [2370, 7],
+  [2620, 10],
+];
+const islandTurns = [
+  [-45, 0.02],
+  [74, 0.31],
+  [185, -0.38],
+  [335, 0.22],
+  [485, -0.14],
+  [645, 0.28],
+  [775, -0.43],
+  [951, 0.29],
+  [1080, -0.04],
+  [1210, 0.23],
+  [1368, -0.32],
+  [1530, 0.27],
+  [1645, -0.09],
+  [1820, 0.28],
+  [2130, -0.08],
+  [2500, 0.07],
+];
+const islandElevation = (s: number) => interpolate(islandAltitudes, s);
+const islandGrade = (s: number) => islandElevation(s + 0.5) - islandElevation(s - 0.5);
+const islandClimb = Math.round(
+  Array.from({ length: distance }, (_, i) => Math.max(0, islandElevation(i + 1) - islandElevation(i))).reduce(
+    (sum, h) => sum + h,
+    0,
+  ),
+);
+export const routes = {
+  kyoto: {
+    id: 'kyoto',
+    name: '京都',
+    title: 'KYOTO',
+    sights,
+    climb,
+    heading: roadHeading,
+    elevation,
+    grade,
+    datum: 48,
+    stamps: 'stamps',
+    best: 'best',
+  },
+  okinawa: {
+    id: 'okinawa',
+    name: '沖繩',
+    title: 'OKINAWA',
+    sights: islandSights,
+    climb: islandClimb,
+    heading: (s: number) => interpolate(islandTurns, s),
+    elevation: islandElevation,
+    grade: islandGrade,
+    datum: 0,
+    stamps: 'okinawaStamps',
+    best: 'okinawaBest',
+  },
+} as const;
+
 const approach = (value: number, target: number, step: number) => value + clamp(target - value, -step, step);
 const preload = 0.12;
 const flight = 0.82;
@@ -328,6 +468,32 @@ export class Ride {
     }
     return '';
   }
+  get wheelieAngle() {
+    const lift = this.wheelie * this.wheelie * (3 - 2 * this.wheelie);
+    return lift * (0.665 + 0.023 * Math.sin(this.elapsed * 5.2));
+  }
+  get guidance() {
+    if (this.stand || this.jumping || this.slide || this.wheelie || this.tuck || this.hurt || this.spent)
+      return '';
+    if (this.slope > 0.03 && this.stamina > 15) return 'KeyF';
+    return this.slope < -0.03 && this.speed > 5 && !this.sprinting ? 'KeyV' : '';
+  }
+  get techniqueInfo() {
+    switch (this.technique) {
+      case '抽車':
+        return '+' + this.standingWatts + ' W';
+      case '低趴':
+        return '風阻 −' + Math.round(this.tuck * 54) + '%';
+      case '翹孤輪':
+        return Math.round((this.wheelieAngle * 180) / Math.PI) + '°';
+      case '兔跳':
+        return this.airHeight.toFixed(2) + ' m';
+      case '甩尾':
+        return '滑移減速';
+      default:
+        return '';
+    }
+  }
   get technique() {
     if (this.jumping) return '兔跳';
     if (Math.abs(this.slide) > 0.06) return '甩尾';
@@ -343,15 +509,25 @@ export class Ride {
     x: i % 2 ? -1.65 : 1.65,
     speed: 6.3 + (i % 3) * 0.81,
   }));
+  readonly route: (typeof routes)[RouteId];
+  power = 0;
+  standingWatts = 0;
+  get altitude() {
+    return this.route.datum + this.route.elevation(this.s);
+  }
   get section() {
+    const sights = this.route.sights;
     for (let i = sights.length - 1; i > 0; i--) if (this.s >= sights[i].start) return sights[i].section;
     return sights[0].section;
   }
+  get passingLandmark() {
+    return this.gates > 0 && this.s - this.route.sights[this.gates - 1].at < 27;
+  }
   get zone() {
-    return zoneAt(this.s);
+    return this.route.id === 'okinawa' ? (this.s < 450 ? 0 : 1) : zoneAt(this.s);
   }
   get slope() {
-    return grade(this.s);
+    return this.route.grade(this.s);
   }
   get kph() {
     return this.speed * 3.6;
@@ -362,7 +538,9 @@ export class Ride {
   constructor(
     public p: Profile,
     private event: (type: EventName) => void,
-  ) {}
+  ) {
+    this.route = routes[p.route];
+  }
   notify(text: string, t = 1.65) {
     this.notice = text;
     this.until = this.elapsed + t;
@@ -449,7 +627,7 @@ export class Ride {
       this.notify('鬆開按鍵，恢復體力', 1.4);
     }
     // 根據路線曲率與側向移動調整傾角，離地時沿用起跳方向。
-    const bend = (roadHeading(this.s + 1) - roadHeading(this.s - 1)) * 0.5;
+    const bend = (this.route.heading(this.s + 1) - this.route.heading(this.s - 1)) * 0.5;
     const leanTarget = clamp(
       (Math.atan((bend * this.speed * this.speed) / 9.81) / 0.55 + this.vx * 0.15 + this.slide * 0.43) *
         (1 - this.wheelie * 0.85),
@@ -476,11 +654,13 @@ export class Ride {
       }
     }
     // 以瓦特換算驅動力，計入坡度、滾阻、風阻與跟車效益。
-    const climbing = this.stand * (145 + 1800 * Math.max(0, this.slope));
+    const climbing = this.stand * (185 + 5100 * clamp(this.slope, 0, 0.09));
     const power = this.pedaling
       ? (310 + climbing) * (1 + 0.06 * kit.bike) + (this.sprinting ? 670 * (1 + 0.1 * kit.shoes) : 0)
       : 0;
-    const drag = 1 - 0.39 * this.tuck + 0.12 * this.stand + 0.52 * this.wheelie + 0.44 * Math.abs(this.slide);
+    this.power = Math.round(power);
+    this.standingWatts = this.pedaling ? Math.round(climbing * (1 + 0.06 * kit.bike)) : 0;
+    const drag = 1 - 0.54 * this.tuck + 0.12 * this.stand + 0.52 * this.wheelie + 0.54 * Math.abs(this.slide);
     const aero = 0.196 * drag * (1 - 0.06 * kit.wheels) * (this.draft ? 0.58 : 1) * this.speed * this.speed;
     const resistance = this.airHeight > 0 ? 0 : 3.4 / 78 + (keys.brake ? 6.5 : 2.85 * Math.abs(this.slide));
     const acceleration = (power / Math.max(this.speed, 2.3) - aero) / 78 - 9.81 * this.slope - resistance;
@@ -526,17 +706,20 @@ export class Ride {
         this.event('coin');
       } else this.chain = 0;
     }
+    const sights = this.route.sights;
     if (this.gates < sights.length && this.s >= sights[this.gates].at) {
       this.reward(30);
       this.notify(sights[this.gates].name + '  ＋30', 2.8);
-      this.p.stamps |= sights[this.gates++].stamp;
+      this.p[this.route.stamps] |= sights[this.gates++].stamp;
       this.event('gate');
     }
     if (this.s >= distance) {
       this.finished = true;
       this.p.rides++;
-      this.record = !this.p.best || this.elapsed < this.p.best;
-      if (this.record) this.p.best = this.elapsed;
+      if (this.route.id === 'okinawa') this.p.okinawaRides++;
+      const best = this.route.best;
+      this.record = !this.p[best] || this.elapsed < this.p[best];
+      if (this.record) this.p[best] = this.elapsed;
       this.reward(80);
       this.event('finish');
     }

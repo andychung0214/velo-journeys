@@ -5,17 +5,53 @@ const rubber = 0x151519,
   carbon = 0x22242a,
   steel = 0x949ca2,
   alloy = 0x41464b;
-const accents = [0xf8f4e9, 0x89e4ff, 0xffc460];
+const accents = [0xf8f4e9, 0x89e4ff, 0xffc460, 0xffeee0, 0x7effda];
+const vermilion = 0xff562f,
+  mint = 0x74ffdb;
 export const pedalY = 0.272,
   pedalZ = 0.084,
   crank = 0.172;
 const hub = 0.5;
 const zero: Point = [0, 0, 0];
 
+/** 刀輪沿半徑收窄，再於輪圈接合處加寬，讓輪輻具有實際的翼形截面。 */
+function bladedHub(p: Parts, count: number, radius: number, accent: number) {
+  for (let i = 0; i < count; i++) {
+    const angle = 0.14 + (tau * i) / count;
+    const axis = V(0, Math.cos(angle), Math.sin(angle));
+    const width = count === 5 ? 0.024 : 0.041;
+    p.shape(
+      zero,
+      [
+        [0.009, 0.022, 0.022],
+        [0.046, 0.018, width * 1.3, 0.007],
+        [0.108, 0.012, width * 0.86, 0.022],
+        [radius - 0.043, 0.009, width, 0.017],
+        [radius + 0.002, 0.009, width * 1.38],
+        [radius + 0.015, 0.008, width * 1.55],
+      ],
+      carbon,
+      10,
+      axis,
+    );
+    p.shape(
+      zero,
+      [
+        [radius - 0.058, 0.0105, width * 1.05, 0.018],
+        [radius - 0.04, 0.0105, width * 1.09, 0.016],
+      ],
+      accent,
+      10,
+      axis,
+    );
+  }
+}
+
 function wheel(root: T.Group, metal: T.Material, rear: boolean, tier: number, rival: boolean) {
   const p = new Parts(rival);
-  const accent = [0xeceae7, 0x087add, 0xffd580][tier];
-  const r = [0.276, 0.256, 0.233][tier];
+  const accent = [0xeceae7, 0x087add, 0xffd580, vermilion, mint][tier];
+  const r = [0.276, 0.256, 0.233, 0.26, 0.245][tier];
+  const solidDisc = tier === 4 && rear;
   // 700C 無內胎外胎、胎唇和不同框高的碳纖輪圈
   p.lathe(
     zero,
@@ -49,6 +85,26 @@ function wheel(root: T.Group, metal: T.Material, rear: boolean, tier: number, ri
     80,
   );
   p.disc(zero, 0.112, 0.012, alloy);
+  if (solidDisc) {
+    // 兩側略微隆起的碳纖封閉碟輪，中心保留飛輪與煞車空間。
+    p.lathe(
+      zero,
+      [
+        [-0.021, 0.01],
+        [-0.019, 0.11],
+        [-0.009, r + 0.015],
+        [0.009, r + 0.015],
+        [0.019, 0.11],
+        [0.021, 0.01],
+      ],
+      0x292d34,
+      64,
+    );
+    p.disc(zero, 0.032, 0.208, 0x414851, 64, 0.199);
+    p.disc(zero, 0.039, 0.126, mint, 64, 0.121);
+  } else if (tier >= 3) {
+    bladedHub(p, tier === 3 ? 5 : 3, r, accent);
+  }
   for (const side of sides) {
     const trim = (r1: number, r2: number, color: number, start = 0, span = tau, n = 80) => {
       const a: [number, number] = [0.0136 * side, r1],
@@ -56,6 +112,14 @@ function wheel(root: T.Group, metal: T.Material, rear: boolean, tier: number, ri
       p.lathe(zero, side === 1 ? [b, a] : [a, b], color, n, start, span);
     };
     if (!rival) trim(0.311, 0.315, tier === 2 ? 0xb5814d : 0x585659);
+    if (tier >= 3) {
+      trim(0.282, 0.286, accent);
+      const marks = tier === 3 ? 5 : 3;
+      for (let i = 0; i < marks; i++) {
+        const angle = (tau * i) / marks;
+        trim(0.268, 0.28, accent, angle, 0.38, 6);
+      }
+    }
     for (let i = 0; i < 3 && !rival; i++) {
       const base = (tau * i) / 3;
       trim(0.297, 0.302, 0x494d50, base, 1.5, 20);
@@ -64,7 +128,7 @@ function wheel(root: T.Group, metal: T.Material, rear: boolean, tier: number, ri
     }
     const flange = side * (rear ? 0.026 : 0.032);
     p.disc([flange, 0, 0], 0.008, 0.025, carbon);
-    const count = rival ? 6 : rear ? 12 : 10;
+    const count = tier >= 3 ? 0 : rival ? 6 : rear ? 12 : 10;
     for (let i = 0; i < count; i++) {
       const a = (tau * (i + (side > 0 ? 0.5 : 0))) / count;
       const b = a + (i % 2 ? 0.63 : -0.63);
@@ -292,7 +356,10 @@ export function makeBike(root: T.Group, metal: T.Material, kit: Required<Kit>, r
   const paint = new Tint(finishes[kit.bikeColor]);
   const lettering = (index: number) => (index === 3 ? 0x18212d : accents[kit.bike]);
   const accent = new Tint(lettering(kit.bikeColor));
-  const aero = kit.bike * 0.004;
+  const aero = [0, 0.004, 0.008, 0.009, 0.014][kit.bike];
+  const racing = kit.bike === 3;
+  const timeTrial = kit.bike === 4;
+  const trim = timeTrial ? mint : vermilion;
   const crankset = drivetrain(root, p, metal, rival);
   p.shape(
     bb,
@@ -308,7 +375,7 @@ export function makeBike(root: T.Group, metal: T.Material, kit: Required<Kit>, r
     V(0, 0.428, -0.481),
   );
   p.rod(bb, seat, 0.019, paint, 0.018, 1.71 + kit.bike * 0.12, 12);
-  p.rod(seat, top, 0.018, paint, 0.024, 0.88, 12);
+  p.rod(seat, top, 0.018, paint, 0.024, timeTrial ? 1.33 : 0.88, 12);
   p.oval(seat, [0.018, 0.019, 0.029], paint, 12);
   p.rod(steerer, top, 0.021, paint, 0.027, 1.54, 12);
   p.oval(top, [0.027, 0.012, 0.04], paint, 12, V(0, 0.95, 0.32));
@@ -317,18 +384,82 @@ export function makeBike(root: T.Group, metal: T.Material, kit: Required<Kit>, r
   p.rod([0, 0.745, 0.229], [0, 0.929, 0.284], 0.012, paint, 0.011, 1.9, 12);
   p.rod([0, 0.785, 0.241], [0, 0.794, 0.243], 0.013, accent, 0.013, 1.96);
   p.oval([0, 0.925, 0.285], [0.023, 0.016, 0.026], alloy);
+  if (racing || timeTrial) {
+    // 上管與頭管一體成形。計時車的立管向後延伸，形成貼近後輪的弧形整流罩。
+    p.shape(
+      [0, 0.675, -0.397],
+      [
+        [0, 0.023, 0.034],
+        [0.035, 0.028, 0.059, 0.017],
+        [0.072, 0.029, 0.067, 0.024],
+        [0.117, 0.027, 0.058, 0.02],
+        [0.135, 0.02, 0.034],
+      ],
+      paint,
+      16,
+      V(0, 0.95, 0.32),
+    );
+    fork.rod([0, 0.809, -0.35], [0, 0.834, -0.343], 0.021, trim, 0.021, 1.27);
+    fork.rod([0, 0.835, -0.343], [0, 0.855, -0.45], 0.021, paint, 0.018);
+  }
+  if (timeTrial) {
+    p.shape(
+      bb,
+      [
+        [0, 0.024, 0.041],
+        [0.082, 0.021, 0.044, 0.017],
+        [0.16, 0.021, 0.045, 0.036],
+        [0.235, 0.023, 0.052, 0.053],
+        [0.314, 0.02, 0.066, 0.094],
+        [0.41, 0.017, 0.048, 0.128],
+        [0.48, 0.017, 0.036, 0.147],
+      ],
+      paint,
+      14,
+    );
+    p.rod([0, 0.76, 0.232], [0, 0.916, 0.28], 0.015, carbon, 0.014, 2.3);
+    p.rod([0, 0.808, 0.247], [0, 0.824, 0.252], 0.016, mint, 0.016, 2.25);
+  }
   for (const side of sides) {
     const front: Point = [side * 0.051, 0.34, -0.5],
       rear: Point = [side * 0.07, 0.34, 0.5];
     const dropout: Point = [side * 0.034, 0.63, -0.415];
     fork.rod(front, dropout, 0.009, paint, 0.013, 1.73 + kit.bike * 0.16, 10);
     fork.rod(dropout, steerer, 0.015, paint, 0.021, 1.5, 10);
-    for (let band = 0; band <= kit.bike; band++) {
+    if (racing || timeTrial) {
+      fork.rod(
+        [side * 0.049, 0.369, -0.491],
+        [side * 0.043, 0.49, -0.456],
+        0.011,
+        timeTrial ? carbon : vermilion,
+        0.013,
+        2.38,
+        12,
+      );
+      fork.rod(
+        [side * 0.043, 0.49, -0.456],
+        [side * 0.041, 0.513, -0.449],
+        0.013,
+        timeTrial ? mint : accent,
+        0.013,
+        2.35,
+      );
+      p.rod(rear, [side * 0.05, 0.31, 0.312], 0.011, trim, 0.013, 1.55);
+    }
+    for (let band = 0; band <= kit.bike && kit.bike < 3; band++) {
       const y = 0.444 + band * 0.028;
       const pos = (h: number): Point => [side * (0.051 - (h - 0.34) * 0.059), h, -0.5 + (h - 0.34) * 0.293];
       fork.rod(pos(y), pos(y + 0.014), 0.012, accent, 0.012, 1.78 + kit.bike * 0.16);
     }
-    p.rod(rear, [side * 0.016, 0.651, 0.2], 0.007, paint, 0.009, 1.6);
+    const stayHeight = racing ? 0.541 : timeTrial ? 0.595 : 0.651;
+    p.rod(
+      rear,
+      [side * 0.016, stayHeight, 0.084 + (stayHeight - pedalY) * 0.306],
+      0.007,
+      paint,
+      timeTrial ? 0.014 : 0.009,
+      timeTrial ? 2.2 : 1.6,
+    );
     p.rod(rear, [side * 0.025, pedalY, pedalZ], 0.009, paint, 0.014, 1.44);
     for (const [part, point] of [
       [fork, front],
@@ -351,7 +482,11 @@ export function makeBike(root: T.Group, metal: T.Material, kit: Required<Kit>, r
     );
     if (!rival) decal(p, side, accent);
   }
-  if (kit.bike > 0) {
+  if (racing || timeTrial) {
+    const along = (s: number): Point => [0, seat[1] + s * 0.054, seat[2] - s * 0.58];
+    p.rod(along(0.27), along(0.55), 0.022, timeTrial ? carbon : vermilion, 0.023, timeTrial ? 1.38 : 0.91, 12);
+    p.rod(along(0.55), along(0.59), 0.023, timeTrial ? mint : accent, 0.023, timeTrial ? 1.38 : 0.91, 12);
+  } else if (kit.bike > 0) {
     for (let i = 0; i <= kit.bike; i++) {
       const t = 0.055 + 0.053 * i;
       const along = (s: number): Point => [0, seat[1] + s * 0.054, seat[2] - s * 0.58];

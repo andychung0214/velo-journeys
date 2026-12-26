@@ -2,7 +2,17 @@
 
 騎乘及車庫中的模型均使用 Three.js 即時繪製。車手四肢以反向運動學配合曲柄、握把與座墊，京町家、燈籠、五重塔、京都塔及鳥居由程式產生幾何形狀。樹皮、葉叢與遠山天空使用自製材質。地形、地標位置和比例採藝術設計，未使用實地掃描。環境及提示音透過 Web Audio 即時合成。
 
-選單與路線卡使用內建 ImageGen 製作，並以 WebP 格式提供。以下為各圖的產生提示詞。這些靜態美術僅用於選單、路線卡與社群分享。
+封面與京都路線的部分卡片由 ImageGen 製作。沖繩的四張地標卡與京都的金閣寺卡直接取景於遊戲場景。圖片均以 WebP 格式提供。
+
+## 沖繩海岸
+
+`public/okinawa.webp` 為 ImageGen 製作的橫式封面。畫面右側是身著森林綠車衣的騎士，前方有白色燈塔，海岸公路旁可見棕櫚和朱槿。`public/okinawa-sky.webp` 是同樣以 ImageGen 製作的藍天與積雲材質，貼於天空球內側。
+
+`src/game/okinawa-landmarks.ts` 與相關幾何檔案建構朱紅的首里城正殿、殘波岬燈塔、萬座毛海蝕拱門與古宇利大橋。首里城的建築特徵參考[沖繩官方旅遊指南](https://visitokinawajapan.com/discover/world-heritage-top/shurijo-castle-park/)。道路、地形和里程皆依遊戲節奏調整。海面以兩層波紋模擬水色變化與反光，橋面與車手位置使用相同的道路曲線。
+
+`public/okinawa-0.webp` 至 `public/okinawa-3.webp` 是以遊戲的 Three.js 引擎直接繪製的 720 × 900 地標卡，依序從模擬里程 133、726、1,302、1,828 公尺附近取景。
+
+## 京都美術
 
 ## 橫式封面 `public/kyoto.webp`
 

@@ -3,7 +3,7 @@
   "version": 1,
   "cli": { "analytics": false },
   "projects": {
-    "kyoto-velo": {
+    "velo-journeys": {
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
@@ -33,8 +33,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
-            "development": { "buildTarget": "kyoto-velo:build:development" },
-            "production": { "buildTarget": "kyoto-velo:build:production" }
+            "development": { "buildTarget": "velo-journeys:build:development" },
+            "production": { "buildTarget": "velo-journeys:build:production" }
           },
           "defaultConfiguration": "development"
         }
