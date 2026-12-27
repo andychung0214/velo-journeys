@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { scaleLandmark } from './landmark-scale';
 import { scenery } from './scenery';
 import { towerBridgeStart, towerBridgeEnd } from './ride';
 import { createLondonLandmarks } from './london-landmarks';
@@ -39,27 +40,31 @@ export function londonCourse(scene: T.Group, manager: T.LoadingManager) {
   const glass = batch(skyline());
   const rng = randomSource(125);
   const { westminster, wheel, spin, dome, bridge } = createLondonLandmarks();
-  show(place(westminster, 197, 26, 0.26, -0.66), 0, 240);
-  show(place(wheel, 808, 79, 0, -0.94), 777, 880);
+  scaleLandmark(westminster, 96.3);
+  // 輪圈半徑、座艙和轉軸同步等比放大，保留原有的轉速。
+  wheel.scale.setScalar(135 / (36.534 + 32.526 + 1));
+  scaleLandmark(dome, 111);
+  show(place(westminster, 204, 32, 0.26, -0.66), 0, 280);
+  show(place(wheel, 834, 99, 0, -0.94), 728, 953);
   wheel.position.y = 3.4;
-  show(place(dome, 1404, 27, 0.17, -0.86), 1390, 1480);
+  show(place(dome, 1370, 55, 0.17, -1.12), 1280, 1520);
   show(place(bridge, towerBridgeStart), towerBridgeStart, towerBridgeEnd);
   const iron = new T.MeshLambertMaterial({ color: 0x243737, side: T.DoubleSide });
   const ochre = new T.MeshLambertMaterial({ color: 0xf2cb60 });
   const post = batch(new T.Mesh(new T.CylinderGeometry(0.045, 0.068, 1.05, 6), iron));
   const bollard = batch(new T.Mesh(new T.CylinderGeometry(0.081, 0.111, 0.91, 8), iron), true);
-  const apron = new T.Mesh(new T.BoxGeometry(85, 7, 41), stone);
+  const apron = new T.Mesh(new T.BoxGeometry(132, 7, 61), stone);
   apron.position.copy(westminster.position);
   apron.rotation.copy(westminster.rotation);
-  apron.translateX(31);
-  apron.translateZ(-12);
+  apron.translateX(52);
+  apron.translateZ(-22);
   apron.translateY(-3.51);
   show(apron, 0, 257);
-  const quay = new T.Mesh(new T.BoxGeometry(87, 6, 26), concrete);
+  const quay = new T.Mesh(new T.BoxGeometry(128, 6, 48), concrete);
   quay.position.copy(wheel.position);
   quay.rotation.copy(wheel.rotation);
   quay.translateY(-3.01);
-  quay.translateZ(-6);
+  quay.translateZ(-14);
   show(quay, 755, 888);
   const opposite = new T.Mesh(new T.BoxGeometry(104, 7, 740), stone);
   opposite.rotation.y = 0.06;
@@ -131,8 +136,8 @@ export function londonCourse(scene: T.Group, manager: T.LoadingManager) {
     const idx = Math.floor(rng() * terraces.length);
     add(terraces[idx], s, -9.9, 0.05, Math.PI / 2, 1.012);
     if (!open) add(terraces[(idx + 1) % 5], s, 9.8, 0.05, -Math.PI / 2, 1.01);
-    if (s > 1160 && s < 1510) add(terraces[idx], s, 92, -1, -Math.PI / 2, 1.5, 290);
-    if (s > 30 && s < 160) add(terraces[idx], s, 90, -2, -Math.PI / 2, 1.48, 280);
+    if (s > 1160 && s < 1510) add(terraces[idx], s, 202, -6, -Math.PI / 2, 1.5, 290);
+    if (s > 30 && s < 160) add(terraces[idx], s, 152, -5, -Math.PI / 2, 1.48, 280);
     if (s === 1986 || s === 2214) {
       for (const side of [-1, 1]) {
         for (let x = 30; x < 106; x += 18) {
@@ -153,9 +158,9 @@ export function londonCourse(scene: T.Group, manager: T.LoadingManager) {
     if (clearLeft && block % 6 === 2) add(mail, s - 2, -5.4, 0.175);
     if (cabStop) add(blackCab, s, 6.19, 0.19, 0.015, 1, 149, true);
     if (block % 3 === 0 && river) {
-      const building = place(new T.Object3D(), s, 149, 0, -1.57);
+      const building = place(new T.Object3D(), s, 183, 0, -1.57);
       building.position.y = 2.9;
-      add(terraces[idx], s, 149, 0, -1.57, 2.9, 314).setPosition(building.position);
+      add(terraces[idx], s, 183, 0, -1.57, 2.9, 314).setPosition(building.position);
     }
   }
   for (const [i, s] of busStops.entries())
@@ -164,13 +169,13 @@ export function londonCourse(scene: T.Group, manager: T.LoadingManager) {
     if (s > 1960 && s < 2250) continue;
     if (s < 380 || s > 970) add(glass, s, -65, -10, 0, 0.46 + rng() * 0.69, 315);
     if (s > 430 && s < 980) add(glass, s, 190, -15, -0.5, 0.62 + rng() * 0.66, 352);
-    if ((s > 1560 && s < 1970) || s > 2250) add(glass, s, 63, -8, 0, 0.71 + rng() * 0.87, 310);
+    if ((s > 1580 && s < 1970) || s > 2250) add(glass, s, 63, -8, 0, 0.71 + rng() * 0.87, 310);
   }
   for (let s = 43; s < 260; s += 16) {
     if (s < 85 || s > 210) add(trees[s % 3], s, 11, 0.15, rng() * 3, 0.68 + rng() * 0.35, 194);
   }
   for (let s = 1215; s < 1480; s += 18) {
-    if (s < 1310 || s > 1440) add(trees[Math.floor(rng() * 3)], s, 14, 0.15, rng() * 3, 0.88, 202);
+    if (s < 1240 || s > 1460) add(trees[Math.floor(rng() * 3)], s, 14, 0.15, rng() * 3, 0.88, 202);
   }
   for (const [i, english] of ['Big Ben', 'London Eye', 'St Paul’s Cathedral', 'Tower Bridge'].entries()) {
     sign(directions[i], english, sights[i].name);

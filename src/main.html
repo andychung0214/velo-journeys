@@ -54,6 +54,11 @@
           </div>
         </div>
         <h1>{{ route.title }}</h1>
+        @if (route.id === 'france' || route.id === 'taipei') {
+          <div class="stage-title">
+            {{ route.id === 'france' ? '環法巴黎站 · 香榭麗舍大道' : '台北市區 · 北門至信義商圈' }}
+          </div>
+        }
         <div class="metrics">
           <span title="路線距離"><v-icon name="route" />2.4 <small>km</small></span>
           <span title="累積爬升"><v-icon name="climb" />{{ climb }} <small>m</small></span>
@@ -330,8 +335,11 @@
               }
             </div>
             <p>
-              這條賽道串起{{ route.name }}四處地標，距離與海拔為遊戲模擬值。每通過一處獲得 30 枚代幣，完騎再得
-              80 枚。
+              {{
+                route.id === 'france'
+                  ? '以環法巴黎終點段為靈感，穿越凱旋門。'
+                  : '這條賽道串起' + route.name + '四處地標。'
+              }}地標依實景比例調整，路程與海拔為模擬值。每通過一處獲得 30 枚代幣，完騎再得 80 枚。
             </p>
             <div class="setting">
               @for (m of medals; track m.name) {

@@ -219,6 +219,50 @@ header {
   gap: 0.72em;
   min-width: 8.1em;
 }
+[data-route='france'] .country i {
+  background: linear-gradient(90deg, #002654 33.33%, white 33.33% 66.66%, #ed2939 66.66%);
+}
+[data-route='taipei'] .country i {
+  position: relative;
+  background:
+    linear-gradient(#001a70, #001a70) no-repeat 0 0/50% 50%,
+    #ed1b29;
+  &:after {
+    content: '';
+    position: absolute;
+    left: 12%;
+    top: 5%;
+    width: 26%;
+    aspect-ratio: 1;
+    background: white;
+    clip-path: polygon(
+      50% 0,
+      58% 22%,
+      75% 7%,
+      71% 29%,
+      93% 25%,
+      78% 42%,
+      100% 50%,
+      78% 58%,
+      93% 75%,
+      71% 71%,
+      75% 93%,
+      58% 78%,
+      50% 100%,
+      42% 78%,
+      25% 93%,
+      29% 71%,
+      7% 75%,
+      22% 58%,
+      0 50%,
+      22% 42%,
+      7% 25%,
+      29% 29%,
+      25% 7%,
+      42% 22%
+    );
+  }
+}
 [data-route='london'] .country i {
   background:
     linear-gradient(transparent 39%, #c8102e 39% 61%, transparent 61%),
@@ -1640,6 +1684,24 @@ main.game {
 main[data-route='okinawa'] {
   --cover: var(--okinawa);
 }
+main[data-route='france'] {
+  --cover: var(--france);
+}
+main[data-route='taipei'] {
+  --cover: var(--taipei);
+}
+.stage-title {
+  font-weight: 700;
+  font-size: clamp(14px, 1.4vw, 22px);
+  letter-spacing: 0.13em;
+  margin: -0.3em 0 0.75em 4px;
+  text-shadow: 0 1px 9px #030a14;
+}
+@media (max-height: 550px) {
+  .stage-title {
+    display: none;
+  }
+}
 main[data-route='iceland'] {
   --cover: var(--iceland);
 }
@@ -1674,7 +1736,7 @@ main:not([data-route='kyoto']) h1 {
 .art.single-shot {
   background-size: cover;
 }
-@media (max-width: 535px) {
+@media (max-width: 635px) and (orientation: portrait), (max-width: 535px) {
   .cover .country {
     flex-direction: column;
     align-items: flex-start;
@@ -1685,8 +1747,10 @@ main:not([data-route='kyoto']) h1 {
     display: none;
   }
   .cover .locations button {
-    min-width: clamp(56px, 18vw, 72px);
-    padding-inline: 6px;
+    min-width: clamp(39px, 13.7vw, 64px);
+    padding-inline: 3px;
+    font-size: clamp(13px, 3.55vw, 15px);
+    letter-spacing: 0;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1712,8 +1776,8 @@ main:not([data-route='kyoto']) h1 {
   button {
     border-radius: 999px;
     min-height: 36px;
-    min-width: 76px;
-    letter-spacing: 0.1em;
+    min-width: clamp(56px, 5.2vw, 76px);
+    letter-spacing: 0.08em;
     padding: 2px 12px;
     font-size: clamp(14px, 1vw, 18px);
     font-weight: 700;
@@ -1827,14 +1891,20 @@ main:not([data-route='kyoto']) h1 {
   }
 }
 @media (max-aspect-ratio: 1/1) {
-  main:is([data-route='london'], [data-route='iceland']):not(.garage, .game) {
+  main:is([data-route='london'], [data-route='iceland'], [data-route='france'], [data-route='taipei']):not(
+      .garage,
+      .game
+    ) {
     background-size: auto 64%;
     background-position: 67% 22%;
   }
   main[data-route='iceland']:not(.garage, .game) {
     background-position-x: 71%;
   }
-  main:is([data-route='london'], [data-route='iceland']):not(.garage, .game):before {
+  main:is([data-route='london'], [data-route='iceland'], [data-route='france'], [data-route='taipei']):not(
+      .garage,
+      .game
+    ):before {
     background: linear-gradient(
       180deg,
       #101217 8%,

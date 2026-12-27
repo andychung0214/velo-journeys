@@ -32,4 +32,6 @@ export const paths = {
   okinawa: pathFor(routes.okinawa),
   london: pathFor(routes.london),
   iceland: pathFor(routes.iceland),
+  france: pathFor(routes.france),
+  taipei: pathFor(routes.taipei),
 };

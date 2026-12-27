@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Architecture, type Point, sides } from './kyoto-geometry';
 import { londonMaterial, tile } from './london-detail-material';
 import { hip, westminster } from './london-detail-westminster';
-import { towerBridge } from './london-detail-bridge';
+import { towerBridge, towerStructure } from './london-detail-bridge';
 
 const tau = 2 * Math.PI;
 const white = 0xf7fcff,
@@ -292,11 +292,26 @@ export function createLondonLandmarks() {
     cabins.instanceMatrix.needsUpdate = true;
   }
   spin(0);
+  // 橋面距水面 8 公尺。調整上層通道至 61 公尺，兩座塔與懸索對稱靠攏。
+  const bridge = model('tower-bridge', towerBridge);
+  const upper = model('tower-structure', towerStructure);
+  const pos = upper.geometry.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i),
+      z = pos.getZ(i);
+    const along = Math.abs(z + 100);
+    const dist =
+      along <= 55 ? along * (30.5 / 55) : along <= 66 ? along - 24.5 : 41.5 + ((along - 66) * 58.5) / 34;
+    pos.setZ(i, -100 + Math.sign(z + 100) * dist);
+    if (y > 0) pos.setY(i, (y * 57) / 37.029);
+  }
+  upper.geometry.computeBoundingSphere();
+  bridge.add(upper);
   return {
     westminster: model('westminster', westminster),
     wheel,
     spin,
     dome: model('st-pauls', stPauls),
-    bridge: model('tower-bridge', towerBridge),
+    bridge,
   };
 }

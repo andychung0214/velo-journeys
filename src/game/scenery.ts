@@ -1,15 +1,25 @@
 import * as T from 'three';
 import { paths } from './road';
-import { finishLine, mergeRoadSurfaces, paint, paving, roadPainter } from './course';
+import { asphaltSurface, finishLine, mergeRoadSurfaces, paint, paving, roadPainter } from './course';
 import { clamp, distance, routes } from './ride';
 import { randomSource } from './kyoto-atlas';
 
-type Region = 'london' | 'iceland';
+type Region = 'london' | 'iceland' | 'france' | 'taipei';
 type Model = T.InstancedMesh | [T.InstancedMesh, T.InstancedMesh];
 
 // 天空和遠處水面的反光共用一份全景貼圖。動態波紋使用世界座標，鏡頭移動時不會跟著平移。
-function atmosphere(scene: T.Group, manager: T.LoadingManager, urban: boolean) {
-  const panorama = new T.TextureLoader(manager).load(new URL('northern-sky.webp', document.baseURI).href);
+function atmosphere(scene: T.Group, manager: T.LoadingManager, id: Region) {
+  const urban = id === 'london' || id === 'france';
+  const daylight = id === 'france' || id === 'taipei';
+  const file =
+    id === 'france'
+      ? 'ile-sky.webp'
+      : id === 'taipei'
+        ? 'basin-sky.webp'
+        : id === 'iceland'
+          ? 'iceland-range.webp'
+          : 'northern-sky.webp';
+  const panorama = new T.TextureLoader(manager).load(new URL(file, document.baseURI).href);
   panorama.colorSpace = T.SRGBColorSpace;
   panorama.wrapS = T.MirroredRepeatWrapping;
   const dome = new T.SphereGeometry(594, 96, 48);
@@ -17,20 +27,26 @@ function atmosphere(scene: T.Group, manager: T.LoadingManager, urban: boolean) {
   for (let i = 0; i < uv.count; i++)
     uv.setXY(
       i,
-      uv.getX(i) * 2 + (urban ? 0.15 : 0.68),
-      clamp((uv.getY(i) - 0.5) * (urban ? 3.5 : 4.6) + 0.03, 0, 1),
+      uv.getX(i) * 2 + (daylight ? -1 : urban ? 0.15 : -1.09),
+      clamp(
+        (uv.getY(i) - 0.5) * (daylight ? 3.85 : urban ? 3.5 : 4.16) +
+          (id === 'france' ? 0.094 : id === 'iceland' ? 0.11 : 0.03),
+        0,
+        1,
+      ),
     );
   const sky = new T.Mesh(
     dome,
     new T.MeshBasicMaterial({
       map: panorama,
-      color: urban ? 0xffe8db : 0xf5faff,
+      color: daylight ? 0xffffff : urban ? 0xffe8db : 0xf5faff,
       depthWrite: false,
       side: T.BackSide,
       fog: false,
     }),
   );
   // 先繪製路面與街景，讓深度測試略過被遮住的水面與天空。
+  if (daylight || id === 'iceland') sky.scale.setScalar(3.6);
   sky.renderOrder = 3;
   const seed = randomSource(228);
   const data = Uint8Array.from({ length: 65536 }, () => seed() * 255);
@@ -68,28 +84,37 @@ function atmosphere(scene: T.Group, manager: T.LoadingManager, urban: boolean) {
       #include <colorspace_fragment>
     }`,
   });
-  const sea = new T.Mesh(new T.PlaneGeometry(1450, 1450), mat);
+  const sea = new T.Mesh(new T.PlaneGeometry(3600, 3600), mat);
   sea.rotation.x = -Math.PI / 2;
   sea.renderOrder = 2;
   scene.add(sky, sea);
+  sea.visible = id !== 'taipei';
   return (camera: T.Camera, elapsed: number) => {
     time.value = elapsed;
     sky.position.copy(camera.position);
-    sea.position.set(camera.position.x, 0, camera.position.z);
+    sea.position.set(camera.position.x, id === 'france' ? 26 : 0, camera.position.z);
   };
 }
 
 export function scenery(scene: T.Group, manager: T.LoadingManager, id: Region) {
   const path = paths[id],
-    urban = id === 'london';
+    urban = id !== 'iceland';
   const { place } = path;
-  const sky = atmosphere(scene, manager, urban);
+  const sky = atmosphere(scene, manager, id);
   const road = roadPainter(path);
   const white = new T.MeshLambertMaterial({ color: 0xf3efe2 });
-  const asphalt = paving('asphalt');
-  asphalt.color.setHex(urban ? 0xdfe1ed : 0xc7cbd4);
-  const stone = paving('stone');
-  const verge = paving('soil');
+  const city = id === 'france' || id === 'taipei';
+  function scanned(name: string, color: number) {
+    const map = new T.TextureLoader(manager).load(new URL(name + '.webp', document.baseURI).href);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new T.MeshLambertMaterial({ map, color, side: T.DoubleSide });
+  }
+  const asphalt = asphaltSurface(manager, city ? 0x9699a2 : urban ? 0x9c9ba4 : 0x8b8d94);
+  const stone = city ? scanned('pavement_05', 0xebe6e1) : paving('stone');
+  const verge = city ? scanned('grass_path_2', 0x8eb449) : paving('soil');
+  const cobbles = id === 'france' ? scanned('pavement_05', 0x6d7080) : null;
   const concrete = new T.MeshLambertMaterial({ color: 0xb7b3a9, side: T.DoubleSide });
   const parts: { mesh: T.Object3D; start: number; end: number; range: number }[] = [];
   const instances: { s: number; m: T.Matrix4; near: T.InstancedMesh; far: T.InstancedMesh; range: number }[] =
@@ -155,8 +180,10 @@ export function scenery(scene: T.Group, manager: T.LoadingManager, id: Region) {
   function build(segment: (group: T.Group, start: number, end: number) => void) {
     for (let s = -100; s < 2700; s += 100) {
       const g = new T.Group();
-      road(g, asphalt, s, s + 100, -4.2, 4.2, 0);
-      for (let t = s; t < s + 100; t += 10) road(g, white, t, t + (urban ? 2.3 : 4), -0.069, 0.069, 0.009);
+      if (cobbles && s >= 1600) road(g, cobbles, s, s + 100, -4.2, 4.2, 0, 0, 3.5, 2);
+      else road(g, asphalt, s, s + 100, -4.2, 4.2, 0, 0, city ? 11 : 8);
+      if (id !== 'taipei')
+        for (let t = s; t < s + 100; t += 10) road(g, white, t, t + (urban ? 2.3 : 4), -0.069, 0.069, 0.009);
       segment(g, s, s + 100);
       mergeRoadSurfaces(g);
       show(g, s, s + 100);
@@ -169,7 +196,7 @@ export function scenery(scene: T.Group, manager: T.LoadingManager, id: Region) {
     if (last === Math.floor(s) && wasLow === low) return;
     last = Math.floor(s);
     wasLow = low;
-    const ahead = urban ? (low ? 270 : 360) : low ? 420 : 530;
+    const ahead = city ? (low ? 400 : 510) : urban ? (low ? 270 : 360) : low ? 420 : 530;
     for (const item of parts)
       item.mesh.visible = item.end > s - 18 && item.start < s + Math.min(item.range, ahead);
     for (const draw of draws) draw.count = 0;

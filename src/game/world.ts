@@ -8,11 +8,14 @@ import { contact, course, paint } from './course';
 import { okinawaCourse } from './okinawa';
 import { londonCourse } from './london';
 import { icelandCourse } from './iceland';
+import { franceCourse, taipeiCourse } from './boulevards';
 import { paths } from './road';
 import type { RouteId } from './ride';
 import { Ride, Kit, clamp } from './ride';
 
 const landscapes = {
+  france: { build: franceCourse, haze: 0xf4e9d8, sun: 0xffe0ac, offset: [-36, 34, 24], range: [355, 460] },
+  taipei: { build: taipeiCourse, haze: 0xc8dae0, sun: 0xffefd9, offset: [-38, 42, 22], range: [390, 495] },
   kyoto: { build: course, haze: 0xe9dfd8, sun: 0xffe5bf, offset: [-30, 28, -36], range: [177, 212] },
   okinawa: { build: okinawaCourse, haze: 0xc1e4f8, sun: 0xfff4da, offset: [-32, 50, 24], range: [230, 310] },
   london: { build: londonCourse, haze: 0xeee4db, sun: 0xffe0b2, offset: [-28, 39, 32], range: [270, 360] },
@@ -237,7 +240,8 @@ export class World {
     const { haze, range } = landscapes[id];
     const far = range[this.low ? 0 : 1];
     this.track.fog = new T.Fog(haze, far * 0.3, far);
-    this.camera.far = id === 'kyoto' ? far + 6 : 650;
+    this.camera.far =
+      id === 'kyoto' ? far + 6 : id === 'taipei' || id === 'france' || id === 'iceland' ? 2300 : 650;
     this.sun.castShadow = this.renderer.shadowMap.enabled = plan.shadows;
     this.particles.setDrawRange(0, id === 'kyoto' ? plan.particles : 0);
   }
@@ -387,6 +391,17 @@ export class World {
         mode === 2 ? 1.1 + height + lift * 1.2 : (mode === 1 ? 0.98 : 1.19) + height,
       ),
     );
+    // 從河岸出發時保留鐵塔頂端和車手的構圖，進城後平順收回正常追蹤視角。
+    if (r.route.id === 'france' && mode !== 2) {
+      const approach = 1 - T.MathUtils.smoothstep(s, 70, 318);
+      cam.fov += approach * (portrait ? 9 : 17);
+      cam.rotateX(approach * 0.143);
+    }
+    if (r.route.id === 'taipei' && mode !== 2) {
+      const outlook = T.MathUtils.smoothstep(s, 930, 1130) * (1 - T.MathUtils.smoothstep(s, 1320, 1510));
+      cam.fov += outlook * 10;
+      cam.rotateX(outlook * 0.088);
+    }
     if (portrait && mode !== 2) cam.rotateX(-0.027 - 0.069 * clearance);
     cam.rotateZ(this.side * 0.007 - r.lean * (mode === 2 ? 0.14 : 0.026));
     cam.updateProjectionMatrix();

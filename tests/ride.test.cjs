@@ -22,6 +22,33 @@ function loadModule(path, dependencies = {}) {
   return exports;
 }
 const model = loadModule('../src/game/ride.ts');
+
+describe('地標的公尺比例', () => {
+  // 提供已量測的模型邊界，校驗套用至 Three.js 物件的三軸倍率。
+  class Box3 {
+    setFromObject(model) {
+      return model.bounds;
+    }
+  }
+  const { scaleLandmark } = loadModule('../src/game/landmark-scale.ts', { three: { Box3 } });
+  const landmark = () => ({
+    bounds: { min: { x: -3, y: -2 }, max: { x: 5, y: 10 } },
+    scale: { set: jest.fn() },
+  });
+
+  test('以地面到塔尖計算高度，排除地底基礎並維持原始比例', () => {
+    const tower = landmark();
+    expect(scaleLandmark(tower, 508)).toBe(tower);
+    expect(tower.scale.set).toHaveBeenCalledWith(50.8, 50.8, 50.8);
+  });
+
+  test('獨立校正已知面寬時，保持底面的長寬比例', () => {
+    const arch = landmark();
+    scaleLandmark(arch, 49.54, 44.82);
+    expect(arch.scale.set).toHaveBeenCalledWith(44.82 / 8, 49.54 / 10, 44.82 / 8);
+  });
+});
+
 // 僅模擬道路取樣用的向量運算，曲線、坡度與橫向偏移皆取自遊戲的 road.ts。
 class Vector3 {
   constructor(x = 0, y = 0, z = 0) {
@@ -136,6 +163,57 @@ const journeys = [
     count: 'icelandRides',
     landmarks: ['哈爾格林姆教堂', '斯科加瀑布', '雷尼斯黑沙灘', '教堂山'],
   },
+  {
+    id: 'france',
+    name: '法國',
+    climb: 35,
+    heights: [
+      [0, 32],
+      [225, 34],
+      [412, 30],
+      [612, 39],
+      [855, 39],
+      [1060, 32],
+      [1290, 37],
+      [1475, 37],
+      [1635, 34],
+      [2010, 53],
+      [2200, 53],
+      [2400, 49],
+    ],
+    ascent: 1810,
+    descent: 957,
+    best: 'franceBest',
+    stamps: 'franceStamps',
+    count: 'franceRides',
+    landmarks: ['艾菲爾鐵塔', '羅浮宮', '協和廣場', '凱旋門'],
+  },
+  {
+    id: 'taipei',
+    name: '台北',
+    climb: 33,
+    heights: [
+      [0, 8],
+      [215, 11],
+      [450, 8],
+      [660, 17],
+      [870, 17],
+      [1070, 10],
+      [1270, 15],
+      [1510, 15],
+      [1690, 11],
+      [1920, 23],
+      [2110, 16],
+      [2260, 16],
+      [2400, 20],
+    ],
+    ascent: 1805,
+    descent: 2015,
+    best: 'taipeiBest',
+    stamps: 'taipeiStamps',
+    count: 'taipeiRides',
+    landmarks: ['北門', '中正紀念堂', '國父紀念館', '台北101'],
+  },
 ];
 
 describe.each(journeys)('$name 的海拔、坡度與抽車功率', ({ id, heights, climb, ascent, descent }) => {
@@ -207,6 +285,24 @@ describe.each(journeys)('$name 的海拔、坡度與抽車功率', ({ id, height
     expect(uphill.power).toBe(0);
     expect(downhill.power).toBe(0);
   });
+});
+
+test('凱旋門前後 2010 至 2200 公尺路段筆直且海拔維持 53 公尺', () => {
+  const route = routes.france;
+  const { point } = paths.france;
+  const center = route.sights.find((s) => s.name === '凱旋門').at;
+  const axis = route.heading(center);
+  const origin = point(center);
+  expect(center).toBe(2145);
+  for (let s = 2010; s <= 2200; s++) {
+    expect(route.heading(s)).toBeCloseTo(axis, 7);
+    // 坡度由前後半公尺的高度差估算，兩端取樣可能落在引道上。
+    expect(Math.abs(route.grade(s))).toBeLessThan(0.0002);
+    const pos = point(s);
+    expect(pos.y).toBe(53);
+    expect(pos.x - origin.x).toBeCloseTo((s - center) * Math.sin(axis), 6);
+    expect(pos.z - origin.z).toBeCloseTo((center - s) * Math.cos(axis), 6);
+  }
 });
 
 describe('倫敦塔橋路面', () => {
@@ -725,6 +821,60 @@ describe('代幣、裝備與進度', () => {
     expect(restore()).toEqual(p);
   });
 
+  test('四地版存檔保留原有成績、代幣和裝備，新增地區的印章、時間及次數都從零開始', () => {
+    // 使用四地時期的欄位，避免 newProfile 自動帶入新版預設值。
+    const old = {
+      route: 'iceland',
+      coins: 624,
+      earned: 2124,
+      rides: 10,
+      best: 188,
+      stamps: 13,
+      kyotoRides: 1,
+      okinawaRides: 2,
+      okinawaBest: 204,
+      okinawaStamps: 3,
+      londonRides: 3,
+      londonBest: 214,
+      londonStamps: 5,
+      icelandRides: 4,
+      icelandBest: 244,
+      icelandStamps: 11,
+      kit: { bike: 2, wheels: 3, bikeColor: 1 },
+      owned: { bike: 4, wheels: 3 },
+    };
+    storage.getItem.mockReturnValueOnce(JSON.stringify(old));
+    const restored = restore();
+    expect(restored).toMatchObject({
+      ...old,
+      franceRides: 0,
+      franceBest: 0,
+      franceStamps: 0,
+      taipeiRides: 0,
+      taipeiBest: 0,
+      taipeiStamps: 0,
+    });
+    expect(storage.getItem.mock.calls).toEqual([[profileKey]]);
+    expect(save(restored)).toBe(true);
+    storage.getItem.mockReturnValueOnce(storage.setItem.mock.calls[0][1]);
+    expect(restore()).toEqual(restored);
+  });
+
+  test.each(['france', 'taipei'])('儲存與載入 %s 時保留兩條新路線的不同進度', (route) => {
+    const p = Object.assign(newProfile(route), {
+      rides: 7,
+      franceRides: 3,
+      franceBest: 198,
+      franceStamps: 12,
+      taipeiRides: 4,
+      taipeiBest: 233,
+      taipeiStamps: 5,
+    });
+    expect(save(p)).toBe(true);
+    storage.getItem.mockReturnValueOnce(storage.setItem.mock.calls[0][1]);
+    expect(restore()).toEqual(p);
+  });
+
   test('車架和車衣可分色且不隨等級改變，無效顏色會還原', () => {
     const p = newProfile();
     p.coins = 900;
@@ -777,6 +927,12 @@ describe('代幣、裝備與進度', () => {
         icelandBest: '95',
         icelandStamps: -1,
         icelandRides: false,
+        franceBest: -1,
+        franceStamps: '15',
+        franceRides: -2,
+        taipeiBest: '88',
+        taipeiStamps: false,
+        taipeiRides: -3,
         coins: -8,
         sound: 'off',
         auto: false,
@@ -795,10 +951,54 @@ describe('代幣、裝備與進度', () => {
 });
 
 describe('完整路線與完騎紀錄', () => {
-  test('連續完騎沖繩、京都、倫敦與冰島，代幣累計，四地集章和最佳時間分開記錄', () => {
+  test('六條路線皆為 2.4 公里，各有對應的道路取樣與四處地標', () => {
+    expect(distance).toBe(2400);
+    expect(journeys).toHaveLength(6);
+    const ids = journeys.map((r) => r.id).sort();
+    expect(Object.keys(routes).sort()).toEqual(ids);
+    expect(Object.keys(paths).sort()).toEqual(ids);
+    for (const { id, name, best, stamps, count, landmarks } of journeys) {
+      const route = routes[id];
+      expect(route).toMatchObject({ id, title: id.toUpperCase(), name, best, stamps, count });
+      expect(route.sights).toHaveLength(4);
+      expect(route.sights.map((s) => s.name)).toEqual(landmarks);
+      for (let i = 0; i < route.sights.length; i++) {
+        const point = route.sights[i];
+        expect(point.at).toBeGreaterThan(point.start);
+        expect(point.at).toBeLessThan(route.sights[i + 1]?.start ?? distance);
+      }
+    }
+  });
+
+  test.each([
+    ['france', 'FRANCE', '塞納河岸', [180, 755, 1370, 2145]],
+    ['taipei', 'TAIWAN', '北門', [165, 735, 1375, 2130]],
+  ])('%s 各地標在指定里程才發放印章與獎勵', (id, country, section, at) => {
+    const events = jest.fn();
+    const r = emptyRoad(events, id);
+    expect(r.section).toBe(section);
+    expect(r.route.country).toBe(country);
+    expect(r.route.sights.map((s) => s.at)).toEqual(at);
+    for (const [i, meters] of at.entries()) {
+      r.s = meters - 0.25;
+      r.speed = 10;
+      r.advance(dt, neutral);
+      expect(r.s).toBeLessThan(meters);
+      expect(r.gates).toBe(i);
+      r.advance(dt, neutral);
+      expect(r.s).toBeGreaterThan(meters);
+      expect(r.message).toContain(r.route.sights[i].name);
+      expect(r.gates).toBe(i + 1);
+      expect(r.p[r.route.stamps]).toBe((1 << (i + 1)) - 1);
+      expect(r.earned).toBe(30 * (i + 1));
+    }
+    expect(events.mock.calls).toEqual([['gate'], ['gate'], ['gate'], ['gate']]);
+  });
+
+  test('連續完騎六地後代幣累計，各地集章和最佳時間分開記錄', () => {
     const p = newProfile();
     const completed = {};
-    for (const route of [journeys[1], journeys[0], journeys[2], journeys[3]]) {
+    for (const route of journeys) {
       const count = p.coins;
       p.route = route.id;
       const gates = [];
@@ -818,8 +1018,8 @@ describe('完整路線與完騎紀錄', () => {
       expect(p).toMatchObject(completed);
       expect(p.coins).toBe(count + r.earned);
     }
-    expect(p.rides).toBe(4);
-    expect(p.meters).toBeCloseTo(distance * 4);
+    expect(p.rides).toBe(journeys.length);
+    expect(p.meters).toBeCloseTo(distance * journeys.length);
     expect(save(p)).toBe(true);
     storage.getItem.mockReturnValueOnce(storage.setItem.mock.calls[0][1]);
     expect(restore()).toEqual(p);
@@ -832,7 +1032,7 @@ describe('完整路線與完騎紀錄', () => {
       p[site.best] = 224;
       p[site.stamps] = 15;
     }
-    p.rides = 4;
+    p.rides = journeys.length;
     for (const elapsed of [245, 217, 230]) {
       const prior = p[route.best];
       const r = new Ride(p, () => {});
@@ -847,7 +1047,7 @@ describe('完整路線與完騎紀錄', () => {
       expect(r.earned).toBe(80);
       expect(p[route.best]).toBeCloseTo(Math.min(prior, elapsed));
     }
-    expect(p.rides).toBe(7);
+    expect(p.rides).toBe(journeys.length + 3);
     expect(p.coins).toBe(240);
     for (const site of journeys) {
       expect(p[site.count]).toBe(site === route ? 4 : 1);

@@ -8,7 +8,7 @@ export const sights = [
     at: 128,
     stamp: 1,
     art: 0,
-    caption: '暖光穿過木格窗，五重塔從町家屋頂間探出。',
+    caption: '穿過町家街道，46 公尺高的五重塔就在屋簷之上。',
   },
   {
     name: '鴨川',
@@ -17,7 +17,7 @@ export const sights = [
     at: 1200,
     stamp: 2,
     art: 50,
-    caption: '沿著櫻花堤岸滑行，隔著水面尋找京都塔。',
+    caption: '沿櫻花堤岸滑行，隔河尋找高 131 公尺的京都塔。',
   },
   {
     name: '金閣寺',
@@ -58,7 +58,7 @@ export const islandSights: typeof sights = [
     at: 740,
     stamp: 2,
     art: 1,
-    caption: '順著海岸彎道迎風騎行，白色燈塔從棕櫚間升起。',
+    caption: '順著海岸轉彎，31 公尺高的白色燈塔從棕櫚間升起。',
   },
   {
     name: '萬座毛',
@@ -76,11 +76,88 @@ export const islandSights: typeof sights = [
     at: 2040,
     stamp: 8,
     art: 3,
-    caption: '駛上跨海長橋，穿過淺灘與深藍海面，全力衝向終點。',
+    caption: '騎上跨海大橋，在 480 公尺的橋面賽段加速。',
   },
 ];
 export const towerBridgeStart = 2000,
   towerBridgeEnd = towerBridgeStart + 200;
+const franceSights: typeof sights = [
+  {
+    name: '艾菲爾鐵塔',
+    section: '塞納河岸',
+    start: 0,
+    at: 180,
+    stamp: 1,
+    art: 0,
+    caption: '從塞納河畔起跑，左方的鐵塔高達 330 公尺。',
+  },
+  {
+    name: '羅浮宮',
+    section: '羅浮宮庭院',
+    start: 440,
+    at: 755,
+    stamp: 2,
+    art: 1,
+    caption: '抽車爬上河岸，右方宮殿前的玻璃金字塔反射著天光。',
+  },
+  {
+    name: '協和廣場',
+    section: '協和廣場',
+    start: 1060,
+    at: 1370,
+    stamp: 4,
+    art: 2,
+    caption: '看見雙噴泉間的金頂方尖碑時，留點體力給長坡。',
+  },
+  {
+    name: '凱旋門',
+    section: '香榭麗舍大道',
+    start: 1570,
+    at: 2145,
+    stamp: 8,
+    art: 3,
+    caption: '沿香榭麗舍大道爬坡，穿過近 50 公尺高的石拱門。',
+  },
+];
+const taipeiSights: typeof sights = [
+  {
+    name: '北門',
+    section: '北門',
+    start: 0,
+    at: 165,
+    stamp: 1,
+    art: 0,
+    caption: '從老城區出發，沿著紅磚城牆與重簷門樓轉彎。',
+  },
+  {
+    name: '中正紀念堂',
+    section: '中正紀念堂',
+    start: 450,
+    at: 735,
+    stamp: 2,
+    art: 1,
+    caption: '從白石台階到八角藍瓦頂，紀念堂高 70 公尺。',
+  },
+  {
+    name: '國父紀念館',
+    section: '仁愛路',
+    start: 1010,
+    at: 1375,
+    stamp: 4,
+    art: 2,
+    caption: '順著林蔭大道滑行，在左邊樹梢上尋找金黃的屋簷。',
+  },
+  {
+    name: '台北101',
+    section: '信義商圈',
+    start: 1690,
+    at: 2130,
+    stamp: 8,
+    art: 3,
+    caption: '越過最後一段坡道，騎過 508 公尺高的台北 101。',
+  },
+];
+
 const londonSights: typeof sights = [
   {
     name: '大笨鐘',
@@ -98,7 +175,7 @@ const londonSights: typeof sights = [
     at: 744,
     stamp: 2,
     art: 1,
-    caption: '沿河堤轉彎，從欄杆上方望向對岸的白色摩天輪。',
+    caption: '沿河堤轉彎，對岸的白色摩天輪高 135 公尺。',
   },
   {
     name: '聖保羅大教堂',
@@ -136,7 +213,7 @@ const icelandSights: typeof sights = [
     at: 775,
     stamp: 2,
     art: 1,
-    caption: '越過高地後順坡滑行，感受峭壁下的白色水霧。',
+    caption: '順坡滑向谷地，看水幕從 60 公尺高的峭壁落下。',
   },
   {
     name: '雷尼斯黑沙灘',
@@ -154,7 +231,7 @@ const icelandSights: typeof sights = [
     at: 2120,
     stamp: 8,
     art: 3,
-    caption: '沿著峽灣追逐山影，在錐形山峰前迎接最後一段彎道。',
+    caption: '沿著峽灣追逐山影，遠方的教堂山海拔 463 公尺。',
   },
 ];
 export const slots = [
@@ -239,6 +316,12 @@ export const newProfile = (route: RouteId = 'okinawa') => ({
   icelandBest: 0,
   icelandStamps: 0,
   icelandRides: 0,
+  franceBest: 0,
+  franceStamps: 0,
+  franceRides: 0,
+  taipeiBest: 0,
+  taipeiStamps: 0,
+  taipeiRides: 0,
   coins: 0,
   kit: newKit(),
   owned: newKit(),
@@ -508,6 +591,77 @@ const icelandTerrain = terrain(
     [2700, -0.18],
   ],
 );
+// 巴黎終點賽段與台北市區為濃縮路線，廣場和拱門處保留平面。
+export const arcCenter = 2145;
+const franceTerrain = terrain(
+  [
+    [0, 32],
+    [225, 34],
+    [412, 30],
+    [612, 39],
+    [855, 39],
+    [1060, 32],
+    [1290, 37],
+    [1475, 37],
+    [1635, 34],
+    [2010, 53],
+    [2200, 53],
+    [2400, 49],
+    [2700, 48],
+  ],
+  [
+    [-75, -0.04],
+    [90, -0.18],
+    [283, 0.27],
+    [470, -0.17],
+    [610, 0.19],
+    [767, -0.08],
+    [866, -0.08],
+    [1045, 0.28],
+    [1190, -0.23],
+    [1410, 0.19],
+    [1510, 0.2],
+    [1685, 0],
+    [2700, 0],
+  ],
+);
+const taipeiTerrain = terrain(
+  [
+    [0, 8],
+    [215, 11],
+    [450, 8],
+    [660, 17],
+    [870, 17],
+    [1070, 10],
+    [1270, 15],
+    [1510, 15],
+    [1690, 11],
+    [1920, 23],
+    [2110, 16],
+    [2260, 16],
+    [2400, 20],
+    [2700, 20],
+  ],
+  [
+    [-90, 0.04],
+    [87, -0.17],
+    [263, 0.23],
+    [430, -0.1],
+    [598, 0.26],
+    [798, -0.12],
+    [882, -0.12],
+    [1010, 0.21],
+    [1195, -0.23],
+    [1350, 0.1],
+    [1500, 0.1],
+    [1688, -0.22],
+    [1870, 0.19],
+    [2110, -0.17],
+    [2260, -0.17],
+    [2430, 0.13],
+    [2700, 0],
+  ],
+);
 export const routes = {
   kyoto: {
     id: 'kyoto',
@@ -557,6 +711,28 @@ export const routes = {
     best: 'icelandBest',
     count: 'icelandRides',
   },
+  france: {
+    id: 'france',
+    name: '法國',
+    title: 'FRANCE',
+    country: 'FRANCE',
+    sights: franceSights,
+    ...franceTerrain,
+    stamps: 'franceStamps',
+    best: 'franceBest',
+    count: 'franceRides',
+  },
+  taipei: {
+    id: 'taipei',
+    name: '台北',
+    title: 'TAIPEI',
+    country: 'TAIWAN',
+    sights: taipeiSights,
+    ...taipeiTerrain,
+    stamps: 'taipeiStamps',
+    best: 'taipeiBest',
+    count: 'taipeiRides',
+  },
 } as const;
 
 const approach = (value: number, target: number, step: number) => value + clamp(target - value, -step, step);
@@ -577,6 +753,10 @@ export function markers(route: RouteId = 'kyoto') {
     lanes.splice(1, 17, 1.9, 0, -1.9, 0, 1.9, 1.9, 0, -1.9, -1.9, 1.9, 0, 1.9, 0, -1.9, -1.9, 0, 1.9);
   if (route === 'iceland')
     lanes.splice(1, 17, -1.9, -1.9, 1.9, 0, 0, 1.9, -1.9, 0, 1.9, 0, -1.9, 0, 1.9, 1.9, -1.9, 0, -1.9);
+  if (route === 'france')
+    lanes.splice(1, 17, -1.9, 0, 1.9, 1.9, 0, -1.9, 0, 0, 1.9, -1.9, 1.9, 0, -1.9, 0, -1.9, 1.9, 0);
+  if (route === 'taipei')
+    lanes.splice(1, 17, 1.9, -1.9, 1.9, 0, 0, -1.9, 1.9, 0, 1.9, 1.9, -1.9, 0, 1.9, -1.9, 0, -1.9, 1.9);
   for (let i = 0; i < 46; i++) {
     const s = 18 + i * 52;
     const x = lanes[i % lanes.length];
@@ -710,6 +890,10 @@ export class Ride {
         return this.s < 450 ? 0 : 1;
       case 'london':
         return (this.s >= 420 && this.s < 1000) || (this.s >= 1950 && this.s < 2250) ? 1 : 0;
+      case 'france':
+        return this.s < 480 ? 1 : 0;
+      case 'taipei':
+        return 0;
       case 'iceland':
         return (this.s >= 660 && this.s <= 825) || this.s >= 1100 ? 1 : 0;
       default:

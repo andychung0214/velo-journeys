@@ -8,6 +8,7 @@ const okinawa = {
   country: 'JAPAN',
   section: '首里',
   altitude: 17,
+  climb: 42,
   landmarks: ['首里城', '殘波岬燈塔', '萬座毛', '古宇利大橋'],
 };
 const kyoto = {
@@ -16,6 +17,7 @@ const kyoto = {
   country: 'JAPAN',
   section: '東山',
   altitude: 48,
+  climb: 34,
   landmarks: ['八坂塔', '鴨川', '金閣寺', '伏見稻荷大社'],
 };
 const london = {
@@ -24,6 +26,7 @@ const london = {
   country: 'UK',
   section: '西敏',
   altitude: 7,
+  climb: 25,
   landmarks: ['大笨鐘', '倫敦眼', '聖保羅大教堂', '倫敦塔橋'],
 };
 const iceland = {
@@ -32,8 +35,28 @@ const iceland = {
   country: 'ICELAND',
   section: '雷克雅維克',
   altitude: 14,
+  climb: 57,
   landmarks: ['哈爾格林姆教堂', '斯科加瀑布', '雷尼斯黑沙灘', '教堂山'],
 };
+const france = {
+  id: 'france',
+  name: '法國',
+  country: 'FRANCE',
+  section: '塞納河岸',
+  altitude: 32,
+  climb: 35,
+  landmarks: ['艾菲爾鐵塔', '羅浮宮', '協和廣場', '凱旋門'],
+};
+const taipei = {
+  id: 'taipei',
+  name: '台北',
+  country: 'TAIWAN',
+  section: '北門',
+  altitude: 8,
+  climb: 33,
+  landmarks: ['北門', '中正紀念堂', '國父紀念館', '台北101'],
+};
+const destinations = [okinawa, kyoto, london, iceland, france, taipei];
 
 async function seedProfile(page, profile, key = profileKey) {
   await page.addInitScript(
@@ -44,10 +67,13 @@ async function seedProfile(page, profile, key = profileKey) {
   );
 }
 
-async function checkDestination(page, { id, name, country }) {
+async function checkDestination(page, { id, name, country, climb }) {
   await expect(page.getByRole('heading', { name: id.toUpperCase(), exact: true })).toBeVisible();
   await expect(page.locator('main')).toHaveAttribute('data-route', id);
   await expect(page.locator('.country .nation')).toHaveText(country);
+  await expect(page.locator('.metrics [title="累積爬升"]')).toHaveText(climb + ' m');
+  await expect(page.locator('.metrics [title="路線距離"]')).toHaveText(/^\s*2\.4\s*km\s*$/);
+  await expect(page.locator('.metrics [title="途經地標"]')).toHaveText(/^\s*4\s*地標\s*$/);
   await expect(page.locator('.locations button[aria-pressed="true"]')).toHaveAttribute(
     'aria-label',
     '切換至' + name,
@@ -104,7 +130,8 @@ async function checkStandingPower(page) {
   await expect(page.locator('.floating')).toContainText(/(?=.*抽車)(?=.*[1-9]\d*\s*W)/s);
 }
 
-test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換四條路線並載入各地地標圖片', async ({ page }) => {
+test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換六條路線並載入各地地標圖片', async ({ page }) => {
+  test.setTimeout(180000);
   await page.goto('./');
   for (const [width, height] of [
     [1440, 900],
@@ -113,8 +140,8 @@ test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換�
     [667, 375],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator('.locations button')).toHaveCount(4);
-    for (const route of [okinawa, kyoto, london, iceland]) {
+    await expect(page.locator('.locations button')).toHaveCount(destinations.length);
+    for (const route of destinations) {
       await test.step(width + '×' + height + ' ' + route.name, async () => {
         const select = button(page, '切換至' + route.name);
         await expect(select).toBeInViewport({ ratio: 1 });
@@ -138,9 +165,9 @@ test('桌機、平板、手機與橫向窄螢幕預設顯示沖繩，能切換�
   await expect(page.getByRole('dialog')).toContainText('衝刺');
 });
 
-test('重新整理保留所選路線，四地的到訪印章、最佳成績與完騎次數互不影響', async ({ page }) => {
+test('重新整理保留所選路線，六地的到訪印章、最佳成績與完騎次數互不影響', async ({ page }) => {
   const records = {
-    rides: 10,
+    rides: 21,
     okinawaStamps: 1,
     okinawaBest: 181,
     okinawaRides: 1,
@@ -153,6 +180,12 @@ test('重新整理保留所選路線，四地的到訪印章、最佳成績與�
     icelandStamps: 9,
     icelandBest: 244,
     icelandRides: 4,
+    franceStamps: 5,
+    franceBest: 188,
+    franceRides: 5,
+    taipeiStamps: 10,
+    taipeiBest: 237,
+    taipeiRides: 6,
   };
   await seedProfile(page, { route: 'okinawa', ...records, music: false, sound: false });
   await page.goto('./');
@@ -161,6 +194,8 @@ test('重新整理保留所選路線，四地的到訪印章、最佳成績與�
     [kyoto, ['已到訪', '已到訪', '03', '已到訪'], '03:22', '2'],
     [london, ['01', '已到訪', '已到訪', '04'], '03:43', '3'],
     [iceland, ['已到訪', '02', '03', '已到訪'], '04:04', '4'],
+    [france, ['已到訪', '02', '已到訪', '04'], '03:08', '5'],
+    [taipei, ['01', '已到訪', '03', '已到訪'], '03:57', '6'],
     [okinawa, ['已到訪', '02', '03', '04'], '03:01', '1'],
   ]) {
     await button(page, '切換至' + route.name).click();
@@ -176,6 +211,54 @@ test('重新整理保留所選路線，四地的到訪印章、最佳成績與�
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+});
+
+test('四地版存檔升級後保留原路線、代幣和裝備，法國與台北從零開始', async ({ page }) => {
+  const old = {
+    route: 'iceland',
+    coins: 217,
+    owned: { bike: 4, wheels: 2 },
+    kit: { bike: 3, wheels: 2 },
+    rides: 10,
+    kyotoRides: 1,
+    best: 190,
+    stamps: 3,
+    okinawaRides: 2,
+    okinawaBest: 210,
+    okinawaStamps: 5,
+    londonRides: 3,
+    londonBest: 220,
+    londonStamps: 11,
+    icelandRides: 4,
+    icelandBest: 230,
+    icelandStamps: 15,
+  };
+  await seedProfile(page, old);
+  await page.goto('./');
+  await checkDestination(page, iceland);
+  await expect(page.locator('.wallet')).toContainText('217');
+  for (const route of [france, taipei]) {
+    await button(page, '切換至' + route.name).click();
+    await checkDestination(page, route);
+    await checkJournal(page, route, ['01', '02', '03', '04']);
+    await button(page, '騎乘紀錄').click();
+    const rows = page.getByRole('dialog').locator('.setting');
+    await expect(rows.filter({ hasText: route.name + '最佳成績' }).locator('b')).toContainText('—');
+    await expect(rows.filter({ hasText: route.name + '完騎次數' }).locator('b')).toHaveText('0');
+    await page.keyboard.press('Escape');
+  }
+  await button(page, '切換至冰島').click();
+  await page.reload();
+  await checkDestination(page, iceland);
+  expect(await progress(page)).toMatchObject({
+    ...old,
+    franceStamps: 0,
+    franceBest: 0,
+    franceRides: 0,
+    taipeiStamps: 0,
+    taipeiBest: 0,
+    taipeiRides: 0,
+  });
 });
 
 test('首次沿用舊版京都進度，後續優先讀取新存檔且保留原始進度', async ({ page }) => {
@@ -330,8 +413,8 @@ test('配樂在操作後循環播放，音效與音樂能獨立控制', async ({
   await expect(page.getByRole('switch', { name: '音效', exact: true })).not.toBeChecked();
 });
 
-test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、暫停與保留進度', async ({ page }) => {
-  test.setTimeout(360000);
+test('從沖繩路線資訊出發，輪流進入六條 3D 賽道檢查海拔、收幣、視角、暫停與保留進度', async ({ page }) => {
+  test.setTimeout(480000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (r) => {
@@ -359,7 +442,7 @@ test('從沖繩路線資訊進入 3D 賽道，檢查海拔、收幣、視角、�
   await checkAltitude(page);
   await button(page, '暫停').click();
   await button(page, '結束騎乘，保留代幣').click();
-  for (const route of [kyoto, london, iceland, okinawa]) {
+  for (const route of [...destinations.slice(1), okinawa]) {
     await button(page, '切換至' + route.name).click();
     await checkDestination(page, route);
     await button(page, '開始騎乘').click();

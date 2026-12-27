@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { scaleLandmark } from './landmark-scale';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, distance, sights, zoneAt } from './ride';
 import { createKyoto } from './kyoto';
@@ -23,59 +24,24 @@ export function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) 
   m.wrapS = m.wrapT = T.RepeatWrapping;
   return m;
 }
-export function paving(kind: 'asphalt' | 'stone' | 'river' | 'soil') {
+export function paving(kind: 'stone' | 'river' | 'soil') {
   const rand = randomStream(126);
-  const road = kind === 'asphalt',
-    water = kind === 'river';
-  const w = road ? 1024 : 512;
+  const water = kind === 'river';
+  const w = 512;
   const map = paint(w, w, (c) => {
     const image = c.createImageData(w, w);
     const d = image.data;
-    const base = road
-      ? [83, 82, 82]
-      : water
-        ? [98, 155, 157]
-        : kind === 'soil'
-          ? [117, 130, 73]
-          : [162, 157, 146];
+    const base = water ? [98, 155, 157] : kind === 'soil' ? [117, 130, 73] : [162, 157, 146];
     for (let i = 0; i < w * w; i++) {
       const x = i % w,
-        y = Math.floor(i / w),
-        u = x / w;
-      const edge = road ? 31 * Math.pow(Math.abs(u - 0.5) * 2, 8) + 6 * Math.cos(u * 31) : 0;
+        y = Math.floor(i / w);
       const grain = (rand() + rand() + rand() - 1.5) * (water ? 8 : 28);
-      const n =
-        grain - edge + 3 * Math.cos(x * 0.035 + Math.cos(y * 0.03)) + 2 * Math.sin(x * 0.028 + y * 0.039);
+      const n = grain + 3 * Math.cos(x * 0.035 + Math.cos(y * 0.03)) + 2 * Math.sin(x * 0.028 + y * 0.039);
       for (let k = 0; k < 3; k++) d[i * 4 + k] = base[k] + n;
       d[i * 4 + 3] = 255;
     }
     c.putImageData(image, 0, 0);
-    if (road) {
-      for (let i = 0; i < 12; i++) {
-        c.strokeStyle = 'rgba(25,18,12,.19)';
-        let x = rand() * w,
-          y = rand() * w;
-        c.beginPath();
-        c.moveTo(x, y);
-        for (let j = 0; j < 38; j++) {
-          x += rand() * 8 - 3;
-          y += rand() * 7 - 2;
-          c.lineTo(x, y);
-        }
-        c.stroke();
-      }
-      for (let i = 0; i < 290; i++) {
-        const x = rand() ** 5 * 0.33;
-        c.fillStyle = rand() > 0.65 ? '#f8c5b798' : '#ece6d068';
-        c.fillRect((rand() > 0.5 ? 1 - x : x) * w, rand() * w, 1 + rand() * 5, 1 + rand() * 3);
-      }
-      for (const x of [39, w - 66]) {
-        c.fillStyle = '#353232';
-        c.fillRect(x, 140, 27, 69);
-        c.fillStyle = '#676566';
-        for (let j = 144; j < 209; j += 6) c.fillRect(x, j, 27, 2);
-      }
-    } else if (kind === 'stone') {
+    if (kind === 'stone') {
       for (let y = 0; y < w; y += 64)
         for (let x = y % 128 ? -64 : 0; x < w; x += 128) {
           c.fillStyle = 'rgba(63,46,31,' + rand() * 0.16 + ')';
@@ -92,8 +58,15 @@ export function paving(kind: 'asphalt' | 'stone' | 'river' | 'soil') {
       }
     }
   });
-  if (road) map.anisotropy = 8;
   return water ? new T.MeshStandardMaterial({ map, roughness: 0.32 }) : new T.MeshLambertMaterial({ map });
+}
+
+export function asphaltSurface(manager: T.LoadingManager, color: number) {
+  const map = new T.TextureLoader(manager).load(new URL('asphalt_02.webp', document.baseURI).href);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 4;
+  map.colorSpace = T.SRGBColorSpace;
+  return new T.MeshLambertMaterial({ map, color });
 }
 
 export function roadPainter({ point }: typeof paths.kyoto) {
@@ -217,7 +190,7 @@ export function course(scene: T.Group, manager: T.LoadingManager) {
   const far = nature.backdrop;
   const fixed = new T.Group();
   scene.add(far, fixed);
-  const asphalt = paving('asphalt'),
+  const asphalt = asphaltSurface(manager, 0xa9a1a2),
     stone = paving('stone'),
     water = paving('river'),
     grass = paving('soil');
@@ -496,12 +469,11 @@ export function course(scene: T.Group, manager: T.LoadingManager) {
     mergeRoadSurfaces(group);
     return { group, props };
   }
-  const pagoda = place(kyoto.landmark(0), sights[0].at, 17, 0.4);
-  const tower = place(kyoto.landmark(1), sights[1].at + 90, -73, 0.1);
-  tower.scale.setScalar(0.52);
+  const pagoda = place(scaleLandmark(kyoto.landmark(0), 46), sights[0].at, 18, 0.4);
+  const tower = place(scaleLandmark(kyoto.landmark(1), 131), sights[1].at + 90, -79, 0.1);
   const shrine = sights[3].at;
-  const gate = place(kyoto.landmark(2), shrine, 0, 0.13, 0, true);
-  const golden = place(kyoto.landmark(4), sights[2].at + 24, -23, 0, 1.14);
+  const gate = place(scaleLandmark(kyoto.landmark(2), 9.2), shrine, 0, 0.13, 0, true);
+  const golden = place(scaleLandmark(kyoto.landmark(4), 12.5), sights[2].at + 24, -23, 0, 1.14);
   golden.position.y = pondLevel;
   // 以金箔的暖反光提亮背光面，保留木造一樓的深色。
   if (golden.material instanceof T.MeshLambertMaterial) {
@@ -517,7 +489,8 @@ export function course(scene: T.Group, manager: T.LoadingManager) {
   );
   reflection.position.copy(golden.position);
   reflection.quaternion.copy(golden.quaternion);
-  reflection.scale.y = -1;
+  reflection.scale.copy(golden.scale);
+  reflection.scale.y *= -1;
   fixed.add(pagoda, tower, golden, reflection, gate);
   const mini = kyoto.landmark(3);
   const gates: Prop[] = [];

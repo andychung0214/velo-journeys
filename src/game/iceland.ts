@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { scaleLandmark, skylineLandmark } from './landmark-scale';
 import { scenery } from './scenery';
 import { paths } from './road';
 import { clamp, routes } from './ride';
@@ -120,18 +121,24 @@ export function icelandCourse(scene: T.Group, manager: T.LoadingManager) {
     return mesh.build(basalt, name);
   };
   const church = model('Hallgrímskirkja', hallgrimskirkja);
-  show(place(church, 184, 27, 0.16, -0.87), 0, 230);
+  scaleLandmark(church, 73);
+  show(place(church, 193, 36, 0.16, -0.87), 0, 245);
   const falls = skogafoss(basalt);
-  place(falls.group, 810, 68, 0, -0.96).position.y = 13.22;
+  falls.group.scale.setScalar(60 / 43.56);
+  place(falls.group, 810, 96, 0, -0.96).position.y = 13.22;
   show(falls.group, 755, 911);
   const cave = model('Reynisfjara', reynisfjara);
   show(place(cave, 1426, -23, -0.03, 0.99), 1370, 1480);
   const needles = model('Reynisdrangar', reynisdrangar);
-  place(needles, 1494, 85, 0, -0.45).position.y = -0.3;
+  scaleLandmark(needles, 66);
+  place(needles, 1494, 116, 0, -0.45).position.y = 0;
   show(needles, 1400, 1580);
   const peak = model('Kirkjufell', kirkjufell);
-  place(peak, 2175, 119, 0, -0.77).position.y = -0.1;
-  show(peak, 2090, 2360);
+  scaleLandmark(peak, 463);
+  skylineLandmark(peak, 0.163);
+  place(peak, 2600, 527, 0, -0.88).position.y = 0;
+  peak.position.z -= 708;
+  show(peak, 1370, 2600);
   const rocks = variants(rock, 4),
     blooms = variants(grass, 3, false),
     cottages = variants(house, 6);
@@ -178,19 +185,19 @@ export function icelandCourse(scene: T.Group, manager: T.LoadingManager) {
   // 山脈各自放置於彎道外，保留連續的天際線。
   for (let s = -40; s < 2730; s += 154) {
     for (const side of [-1, 1]) {
-      if (side === 1 && s > 1040 && s < 2460) continue;
+      if (side === 1 && s > 1040) continue;
       const ridge = mountain(Math.round(rand() * 103));
       place(ridge, s, side * (169 + rand() * 47), 0, -side * Math.PI * 0.5);
       ridge.position.y = -2;
-      ridge.scale.set(1.11, 0.96 + rand() * 0.93, 1.71);
+      ridge.scale.set(1.11, 0.42 + rand() * 0.19, 1.71);
       show(ridge, s - 132, s + 137);
     }
   }
-  for (const s of [452, 1035, 2460, 2690]) {
+  for (const s of [452, 1035]) {
     const ridge = mountain(s);
     place(ridge, s, 261, 0, -1.05);
     ridge.position.y = -4;
-    ridge.scale.set(1.8, 1.6, 1.8);
+    ridge.scale.set(1.8, 0.64, 1.8);
     show(ridge, s - 143, s + 178);
   }
   for (let s = -36; s < 2695; s += 3) {

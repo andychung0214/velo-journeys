@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { bridgeStart, bridgeEnd, clamp, islandSights } from './ride';
 import { paths } from './road';
-import { finishLine, mergeRoadSurfaces, paint, paving, roadPainter } from './course';
+import { scaleLandmark } from './landmark-scale';
+import { asphaltSurface, finishLine, mergeRoadSurfaces, paint, paving, roadPainter } from './course';
 import { createIslandProps } from './okinawa-props';
 import { createOkinawaLandmarks } from './okinawa-landmarks';
 
@@ -108,13 +109,17 @@ export function okinawaCourse(scene: T.Group, manager: T.LoadingManager) {
   const sea = coast(scene, manager);
   const props = createIslandProps();
   const [castle, beacon, cape, bridge] = createOkinawaLandmarks();
+  // 正殿建築自約 3.3 公尺高的基壇起算。
+  scaleLandmark(castle, 18.3);
+  scaleLandmark(beacon, 31);
   place(castle, 168, 32, 1.35, -0.83);
   place(beacon, 761, 25, 0.18, -0.31);
   place(cape, 1350, 49, 0, -0.72).position.y = 0;
-  cape.scale.set(1.36, 1.28, 1.24);
+  // 岬頂的地形剖面本身即為約 20 公尺高。
+  cape.scale.setScalar(1);
   scene.add(castle, beacon, cape, bridge);
   const stone = paving('stone'),
-    asphalt = paving('asphalt'),
+    asphalt = asphaltSurface(manager, 0x9f9ea4),
     grass = paving('soil');
   grass.color.set(0xb7ef9a);
   const cliff = paving('stone');

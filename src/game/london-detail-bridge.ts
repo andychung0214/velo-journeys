@@ -185,7 +185,7 @@ function deck(m: Architecture) {
       m.box(rail, 0.563, z, 0.147, 1.203, 0.157, blue);
       m.rod([rail, 0.233, z], [rail, 0.884, z - 2.493], 0.049, white, 4, 0.049, 0, false);
       m.rod([rail, 0.884, z], [rail, 0.233, z - 2.493], 0.049, white, 4, 0.049, 0, false);
-      if (i % 8 !== 4 || (i >= 14 && i <= 18) || (i >= 62 && i <= 66)) continue;
+      if (i % 8 !== 4 || (i >= 22 && i <= 30) || (i >= 50 && i <= 58)) continue;
       const x = side * 5.463;
       m.post(x, 0.124, z, 0.23, 0.839, blue, 8, 0.126);
       m.post(x, 0.932, z, 0.096, 3.696, blue, 7, 0.058);
@@ -194,9 +194,15 @@ function deck(m: Architecture) {
       m.post(x, 5.538, z, 0.394, 0.286, iron, 6, 0.077);
       m.post(x, 5.814, z, 0.049, 0.254, gold, 5);
     }
+  }
+}
+
+export function towerStructure(m: Architecture) {
+  for (const side of sides) {
     suspension(m, side, 0, -1);
     suspension(m, side, -200, 1);
     walkway(m, side * 5.481);
+    tower(m, -100 + side * 60);
   }
   for (let i = 0; i <= 12; i++) {
     const z = -46 - 9 * i;
@@ -207,6 +213,4 @@ function deck(m: Architecture) {
 
 export function towerBridge(m: Architecture) {
   deck(m);
-  tower(m, -40);
-  tower(m, -160);
 }
