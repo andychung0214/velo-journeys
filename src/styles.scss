@@ -968,6 +968,19 @@ main.game {
 .track > div {
   justify-content: space-between;
 }
+// 桌機把里程靠近速度錶，留出正前方的天空，避免遮住高樓與塔尖。
+@media (min-width: 1280px) and (min-height: 641px) and (min-aspect-ratio: 5/4) {
+  .readings {
+    width: 192px;
+  }
+  .track {
+    left: calc(var(--edge) + 208px);
+    translate: none;
+    width: clamp(256px, 20vw, 380px);
+    padding-inline: 14px;
+    font-size: 16px;
+  }
+}
 .track small {
   color: #ccc;
 }
